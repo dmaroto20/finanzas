@@ -40,11 +40,13 @@ function sync() {
 }
 function openInc(id = null) {
   const v = id && app.state().moves[id];
+  const typed = $('addDlg').open ? $('qAmt').value : '';
+  $('addDlg').close();
   editI = id;
   $('incForm').reset();
   document.querySelectorAll('#incForm [aria-invalid]').forEach(clearBad);
   $('iTitle').textContent = v ? 'Editar ingreso' : 'Ingreso extra';
-  $('iAmt').value = v ? fmtIn(v.amount) : ''; $('iNote').value = v?.note || ''; $('iDate').value = v?.date || E().today; $('iPend').checked = !!v?.pending;
+  $('iAmt').value = v ? fmtIn(v.amount) : typed; $('iNote').value = v?.note || ''; $('iDate').value = v?.date || E().today; $('iPend').checked = !!v?.pending;
   $('iGoal').innerHTML = '<option value="">No apartar</option>' + E().goals.filter(g => !g.done).map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('');
   $('iDel').hidden = !v;
   sync();

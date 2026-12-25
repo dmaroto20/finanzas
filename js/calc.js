@@ -349,8 +349,10 @@ export function engine(S, hoy) {
       + sum(Object.values(S.dpay).filter(inside), v => v.amount);
     const open = v => goals.some(g => g.id === v.meta && !g.done);
     const goal = sum(here.filter(o => o.g && !isPaid(o)), o => o.amount) + sum(Object.values(S.paid).filter(v => open(v) && inside(v)), v => v.amount) + sum(list('aho').filter(v => open(v) && inside(v)), v => v.amount);
+    // Lo que ya salió de la cuenta en esta quincena y lo que falta pagar
+    const out = sum(mv.filter(m => m.kind !== 'ingreso' && m.date <= hoy && counts(m)), m => m.amount) + sum(Object.values(S.paid).filter(v => !v.meta && inside(v)), v => v.amount) + sum(Object.values(S.dpay).filter(inside), v => v.amount);
     const save = sal * c.save / 100, res = sum(Object.values(contribNow), x => x) + goal;
-    return { p, free, sal, extra, spend, fix, debt, save, res, carry: free - (sal + extra - spend - fix - save - res), occs: [...late, ...here], mv, reserveLeft: left };
+    return { p, free, out, pending, sal, extra, spend, fix, debt, save, res, carry: free - (sal + extra - spend - fix - save - res), occs: [...late, ...here], mv, reserveLeft: left };
   })();
 
   // ---------- Gasto diario ----------

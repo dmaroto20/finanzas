@@ -25,17 +25,16 @@
   </section>
   <section id="home" hidden>
     <a class="gear" href="#ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></a>
-    <form id="quick">
-      <label id="qAmtL">Anotar un gasto<span class="money"><input id="qAmt" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0"></span></label>
-      <div class="cats" id="cats" role="group" aria-label="Guardar en la categoría"></div>
-      <div class="stack" id="quickFia" style="margin:0"></div>
-      <div class="acts" id="quickLinks"></div>
-    </form>
-    <div class="bill" id="freeBill"><h1 id="freeLabel">Te queda libre</h1><p class="big" id="free"></p><p id="daily"></p><button class="btn" id="dep" data-act="deposit" hidden>Ya me depositaron</button></div>
+    <h1 id="perT"></h1>
+    <div class="bill" id="freeBill"><h2 id="freeLabel">Te queda libre</h2><p class="big" id="free"></p><p id="daily"></p><dl class="tally" id="tally"></dl><button class="btn" id="dep" data-act="deposit" hidden>Ya me depositaron</button></div>
     <h2>Lo que viene</h2><div class="panel" id="ahead"></div>
-    <h2>Pagos hasta tu próximo salario</h2><div class="panel" id="line"></div>
-    <h2>A dónde va esta quincena</h2><div class="panel pad"><div class="split" id="splitBar" aria-hidden="true"></div><div class="parts" id="split"></div></div>
-    <h2>Movimientos de esta quincena</h2><div class="panel" id="moves"></div>
+    <h2>Próximos pagos</h2><div class="panel" id="line"></div>
+    <a class="link" href="#pagos">Ver todos los pagos</a>
+    <h2>Este mes</h2><div class="panel pad" id="month"></div>
+    <div class="acts" id="homeLinks"></div>
+    <details><summary>A dónde va esta quincena</summary><div class="panel pad"><div class="split" id="splitBar" aria-hidden="true"></div><div class="parts" id="split"></div></div></details>
+    <details><summary>Movimientos de esta quincena</summary><div class="panel" id="moves"></div></details>
+    <button class="btn fab" data-act="add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Anotar</button>
   </section>
 </div>
 
@@ -189,6 +188,13 @@
   <label>Fecha<input id="gDate" type="date"></label>
   <button class="btn">Guardar</button>
   <div class="two"><button type="button" class="btn sec danger" id="gDel" data-act="delFia">Eliminar</button><button type="button" class="btn sec" data-act="close">Cancelar</button></div>
+</form></dialog>
+<dialog id="addDlg" aria-labelledby="addT"><h2 id="addT">Anotar</h2><form id="quick">
+  <label id="qAmtL">Monto<span class="money"><input id="qAmt" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0"></span></label>
+  <div><p class="dim" style="margin-bottom:8px">Tocá en qué lo gastaste y queda guardado.</p><div class="cats" id="cats" role="group" aria-label="Guardar el gasto en"></div></div>
+  <div class="stack" id="quickFia" style="margin:0"></div>
+  <button type="button" class="btn sec wide" data-act="newInc">Es un ingreso extra</button>
+  <div class="two"><button type="button" class="btn sec" data-act="more">Más opciones</button><button type="button" class="btn sec" data-act="close">Cancelar</button></div>
 </form></dialog>
 <dialog id="incDlg" aria-labelledby="iTitle"><h2 id="iTitle"></h2><form id="incForm">
   <div class="two"><label>Monto<input id="iAmt" inputmode="decimal" autocomplete="off"></label><label>Moneda<select id="iCur"><option value="CRC">Colones</option><option value="USD">Dólares</option></select></label></div>

@@ -55,7 +55,7 @@ Colecciones en `COLS` (`js/calc.js`). Una colección o campo nuevo exige regla e
 - **Metas:** son una simulación hasta tocar "Empezar a ahorrar"; antes no afectan Pagos ni quincenas. Apartar a mano sí es plata real.
 - **Ingreso extra sin cobrar:** nunca cuenta como dinero hasta marcar "Ya me pagaron".
 - Sin gasto diario escrito, la app no afirma que alcanza ni recomienda montos: sería demasiado optimista.
-- Inicio prioriza anotar un gasto rápido.
+- Inicio muestra primero el resumen de la quincena; Anotar es un botón fijo que abre una hoja (gasto, fiado o ingreso extra). Antes el campo de monto iba arriba; la persona pidió cambiarlo.
 - No hace falta APK: Chrome instala la PWA.
 
 ## Diseño
@@ -67,6 +67,7 @@ Seguir `DESIGN.md` (billetes de colón): azul libre o acción, naranja deudas, r
 - Decidir si el repositorio pasa a privado. GitHub Pages necesita repositorio público en el plan gratuito.
 
 ## Últimos cambios
+- **2026-12-24:** Inicio reordenado: resumen primero y botón fijo Anotar.
 - **2026-12-24:** metas como simulación; ingresos extra y vista "Mes a mes"; compras que se deben en el historial; este archivo de contexto.
 - **2026-12-24:** fiado con historial mensual, metas de ahorro, aviso "Lo que viene" y lista de gastos que se olvidan.
 - **2026-12-24:** primera versión publicada: PWA sin conexión, deudas, "¿Me alcanza?", respaldo y rediseño.

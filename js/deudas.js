@@ -72,8 +72,8 @@ ${months.map(m => `<h2>${my(m.month + '-01').replace(/^./, x => x.toUpperCase())
 // Desde Inicio, con el monto ya escrito, se guarda de una vez
 function charge(id, quick) {
   const amount = quick ? num($('qAmt').value) : 0, d = find(id);
+  $('addDlg').close();
   if (!amount) return openFia(id);
-  $('qAmt').value = ''; $('qAmt').blur();
   app.commit(s => (s.fia[uid()] = { debt: id, amount: e2d(d, amount), date: E().today, note: '', at: Date.now() }), `${money(amount)} apuntados en ${d.name}`);
 }
 const e2d = (d, n) => E().toDebt(d, n);

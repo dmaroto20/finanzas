@@ -1,4 +1,4 @@
-import { D, MES, diff, emptyState, engine, fmtIn, history, iso, money, num } from './calc.js';
+import { D, MES, add, diff, emptyState, engine, fmtIn, history, iso, money, num } from './calc.js';
 import { makeBackup, readBackup } from './backup.js';
 import { calendarUrl } from './calendar.js';
 import * as store from './store.js';
@@ -96,6 +96,11 @@ const row = o => {
 function renderInicio() {
   $('welcome').hidden = configured(); $('home').hidden = !configured();
   const r = E.now, left = Math.max(1, diff(E.today, r.p.end)), free = money(Math.abs(r.free)), short = Math.round(r.free) < 0;
+  const last = add(r.p.end, -1), oneMonth = r.p.start.slice(0, 7) === last.slice(0, 7);
+  $('perT').textContent = `Quincena del ${oneMonth ? D(r.p.start).getDate() : fd(r.p.start)} al ${fd(last)}`;
+  $('tally').innerHTML = [['Entró', r.sal + r.extra], ['Gastaste', r.out], ['Por pagar', r.pending]].map(([k, v]) => `<div><dt>${k}</dt><dd>${money(v)}</dd></div>`).join('');
+  const m = E.months().find(x => x.month === E.today.slice(0, 7)) || { sal: 0, extra: 0, spend: 0, saved: 0 };
+  $('month').innerHTML = `<dl class="facts" style="margin:0">${[['Entró', m.sal + m.extra], ['Gastaste', m.spend], ['Apartaste', m.saved], ['Te queda', m.sal + m.extra - m.spend - m.saved]].map(([k, v]) => `<div><dt>${k}</dt><dd>${money(v)}</dd></div>`).join('')}</dl><a class="link" href="#meses">Ver mes a mes</a>`;
   $('freeBill').classList.toggle('rojo', short);
   $('freeLabel').textContent = short ? 'Te hace falta' : 'Te queda libre';
   if ($('free').textContent && $('free').textContent !== free) { $('free').classList.remove('tick'); void $('free').offsetWidth; $('free').classList.add('tick'); }
@@ -103,8 +108,7 @@ function renderInicio() {
   $('daily').textContent = Math.round(r.free) > 0 ? `${money(r.free / left)} por día hasta el ${fd(r.p.end)}` : `Tu próximo salario entra el ${fd(r.p.end)}`;
   $('dep').hidden = left > 5;
   renderAhead();
-  $('line').innerHTML = (r.occs.map(row).join('') || '<p class="dim" style="padding:12px 0">No quedan pagos antes de tu próximo salario.</p>')
-    + `<div class="end"><span>Salario del ${fd(r.p.end)}</span><span class="n">+${money(E.salary(E.next))}</span></div>`;
+  $('line').innerHTML = [...r.occs, ...E.occs(E.next)].filter(o => !E.isPaid(o)).slice(0, 3).map(row).join('') || '<p class="dim" style="padding:12px 0">No tenés pagos pendientes hasta el próximo salario.</p>';
   const from = [[E.c.bal && E.c.bal.date >= r.p.start ? 'Saldo corregido' : r.carry < 0 ? 'Faltante de antes' : 'Venía de antes', r.carry], ['Salario', r.sal], ['Ingresos extra', r.extra]].filter(x => Math.round(x[1]));
   const parts = [['Gastos fijos', r.fix - r.debt, 'fijo'], ['Deudas', r.debt, 'deuda'], ['Gastos del día a día', r.spend, 'dia'], ['Ahorro, metas y anuales', r.save + r.res, 'aparte'], ['Libre', Math.max(0, r.free), 'libre']].filter(x => Math.round(x[1]) > 0);
   const total = parts.reduce((t, x) => t + x[1], 0);
@@ -113,15 +117,18 @@ function renderInicio() {
   $('split').innerHTML = parts.map(([n, v, k]) => `<div class="row"><i class="k-${k}"></i><span>${n}</span><span class="n">${money(v)}</span></div>`).join('')
     + `<p class="dim">Entró: ${from.map(([n, v]) => `${n.toLowerCase()} ${money(v)}`).join(', ') || money(0)}.</p>`;
   $('moves').innerHTML = [...r.mv].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.at || 0) - (a.at || 0))).map(m => `<div class="item"><div class="row"><div><b>${esc(m.note || m.cat)}</b><div class="dim">${m.kind === 'ingreso' ? 'Ingreso extra' : esc(m.cat)}${m.who ? ', a ' + esc(m.who) : ''}, ${fd(m.date)}</div></div><span class="n">${m.kind === 'ingreso' ? '+' : '−'}${money(m.amount)}</span></div><div class="acts"><button class="link" data-act="editMove" data-id="${esc(m.id)}">Editar</button><button class="link" data-act="delMove" data-id="${esc(m.id)}">Eliminar</button></div></div>`).join('')
-    || '<p class="dim" style="padding:12px 0">Todavía no hay movimientos. Escribí un monto arriba y tocá una categoría.</p>';
+    || '<p class="dim" style="padding:12px 0">Todavía no hay movimientos. Tocá Anotar para agregar uno.</p>';
 }
 
 // Aviso temprano: cómo cierran esta quincena y las 3 siguientes
 function renderAhead() {
-  const rows = E.project(3), low = rows.find(x => Math.round(x.free) < 0), when = i => (i ? `Del ${fd(rows[i].p.start)}` : 'Esta quincena');
-  const text = low ? `<p class="warn">${low === rows[0] ? `Esta quincena te faltarían ${money(-low.free)}.` : `Ojo: en la quincena del ${fd(low.p.start)} te faltarían ${money(-low.free)}.`}</p>` : E.daily ? '<p><b>No te falta plata en las próximas 3 quincenas.</b></p>' : '<p><b>Falta tu gasto diario para saber si te alcanza.</b></p>';
-  $('ahead').innerHTML = `<div class="item">${text}<p class="dim">${E.daily ? `Cuenta pagos, deudas, metas y ${money(E.daily.value)} por día.` : 'Estos montos no cuentan comida ni transporte. <a class="link" href="#alcanza">Poné tu gasto diario</a>'}</p>${E.owedToMe.length ? `<p class="dim">No incluye ${money(E.owedToMe.reduce((t, m) => t + m.amount, 0))} que te deben.</p>` : ''}</div>`
-    + rows.map((x, i) => `<div class="item row"><span>${when(i)}</span><span class="n ${Math.round(x.free) < 0 ? 'warn' : ''}">${money(x.free)}</span></div>`).join('');
+  const rows = E.project(3), low = rows.find(x => Math.round(x.free) < 0), open = $('ahead').querySelector('details')?.open;
+  const text = low ? (low === rows[0] ? `Esta quincena te faltarían ${money(-low.free)}` : `En la quincena del ${fd(low.p.start)} te faltarían ${money(-low.free)}`) : E.daily ? 'Te alcanza en las próximas 3 quincenas' : 'Falta tu gasto diario para saber si te alcanza';
+  const owed = E.owedToMe.reduce((t, m) => t + m.amount, 0);
+  $('ahead').innerHTML = `<details${open ? ' open' : ''}><summary class="${low ? 'warn' : ''}">${text}</summary>`
+    + rows.map((x, i) => `<div class="item row"><span>${i ? `Del ${fd(x.p.start)}` : 'Esta quincena'}</span><span class="n ${Math.round(x.free) < 0 ? 'warn' : ''}">${money(x.free)}</span></div>`).join('')
+    + `<p class="dim" style="padding:8px 0">Lo que quedaría al final de cada una. ${E.daily ? `Cuenta salarios, pagos, deudas, metas empezadas y ${money(E.daily.value)} por día.` : 'No cuenta comida ni transporte.'}${owed ? ` No incluye ${money(owed)} que te deben.` : ''}</p></details>`
+    + (E.daily ? '' : '<a class="link" href="#alcanza">Poner mi gasto diario</a>');
 }
 
 // Gastos comunes que todavía no están anotados: nombre, frecuencia y mes si es anual
@@ -210,7 +217,7 @@ function renderCats() {
   setCats(names, sel);
   $('quickFia').innerHTML = E.debts.filter(d => d.kind === 'fiado').map(d => `<button type="button" class="btn sec wide" data-act="fia" data-id="${esc(d.id)}" data-quick="1">Apuntar en ${esc(d.name)}</button>`).join('');
   $('quickFia').hidden = !$('quickFia').innerHTML;
-  $('quickLinks').innerHTML = own().filter(k => k.who).map(k => `<button type="button" class="link" data-act="hist" data-cat="${esc(k.name)}">Historial de ${esc(k.name)}</button>`).join('') + '<button type="button" class="link" data-act="newInc">Ingreso extra</button><a class="link" href="#meses">Mes a mes</a><button type="button" class="link" data-act="more">Más opciones</button>';
+  $('homeLinks').innerHTML = own().filter(k => k.who).map(k => `<button type="button" class="link" data-act="hist" data-cat="${esc(k.name)}">Historial de ${esc(k.name)}</button>`).join('');
   $('whoList').innerHTML = people().map(p => `<option value="${esc(p)}"></option>`).join('');
   $('catList').hidden = !own().length;
   $('catList').innerHTML = own().map(k => `<div class="item row"><div><b>${esc(k.name)}</b>${k.who ? '<div class="dim">Guarda a quién le comprás</div>' : ''}</div><button class="link" data-act="delCat" data-id="${esc(k.id)}" aria-label="Eliminar ${esc(k.name)}">Eliminar</button></div>`).join('');
@@ -279,10 +286,9 @@ function renderHist() {
 $('quick').onsubmit = e => { e.preventDefault(); num($('qAmt').value) ? $('cats').firstChild.focus() : bad('qAmt', 'Escribí cuánto gastaste'); };
 function quick({ cat }) {
   const amount = num($('qAmt').value);
-  if (asksWho(cat)) return openBuy(cat, amount ? $('qAmt').value : '');
+  if (asksWho(cat)) { $('addDlg').close(); return openBuy(cat, amount ? $('qAmt').value : ''); }
   if (!amount) return bad('qAmt', 'Escribí cuánto gastaste');
-  $('qAmt').value = '';
-  $('qAmt').blur();
+  $('addDlg').close();
   commit(s => (s.moves[uid()] = { kind: 'gasto', amount, cat, note: '', date: today(), at: Date.now() }), `${money(amount)} en ${cat}`);
 }
 
@@ -387,6 +393,7 @@ $('impOk').onclick = async () => {
 // ---------- Acciones ----------
 const actions = {
   quick,
+  add: () => { $('quick').reset(); clearBad($('qAmt')); $('addDlg').showModal(); $('qAmt').focus(); },
   more: () => { resetMov(); $('mAmt').value = $('qAmt').value; $('qAmt').value = ''; go('agregar'); },
   pay: ({ key }) => {
     if (S.paid[key]) return commit(s => delete s.paid[key], 'Marcado como pendiente');

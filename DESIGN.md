@@ -22,4 +22,5 @@ Todo lo demás es neutro. Los valores exactos están al inicio de `css/app.css`.
 - **Movimiento**: solo el monto libre se mueve, al cambiar.
 
 ## Inicio
-Primero el monto y las categorías; tocar una categoría guarda. Después el billete con lo que queda libre, el aviso de las próximas quincenas, los próximos pagos y el reparto de la quincena.
+Responde primero "¿cómo voy?". En orden: billete de la quincena (libre, por día, entró, gastaste, por pagar), aviso de lo que viene en una línea con detalle plegado, próximos 3 pagos, resumen del mes. El reparto y los movimientos van plegados.
+Anotar es un botón fijo abajo a la derecha, al alcance del pulgar. Abre una hoja con el monto y las categorías: tocar una categoría guarda.
