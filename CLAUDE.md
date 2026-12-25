@@ -1,0 +1,72 @@
+# Mis finanzas
+
+PWA personal de finanzas para una sola persona, en Android, en español de Costa Rica (voseo) y colones.
+Objetivo: que la plata alcance hasta fin de mes y que ningún gasto olvidado tome por sorpresa.
+
+Publicada en https://dmaroto20.github.io/finanzas/ con cada push a `main` (GitHub Pages).
+
+## Reglas
+- **Contexto al día:** cada cambio actualiza este archivo en el mismo commit (cómo funciona, decisiones, pendientes y "Últimos cambios"). `PRODUCT.md` y `DESIGN.md` también, si les toca.
+- **Sin datos personales en el repositorio:** ni montos, nombres de personas o negocios, ni correos, tampoco en pruebas o commits. En pruebas usar datos inventados (Ana, Café, Compu).
+- Los datos reales viven solo en el teléfono. `respaldo/` está en `.gitignore` y existe solo en la PC; en una sesión desde el teléfono no está.
+- La rama local `historial-privado` (solo en la PC) contiene datos reales: nunca subirla ni usar `git push --all`.
+- Responder en español. Commits en español con formato convencional (`feat:`, `fix:`).
+- Antes de una función nueva grande, acordar el plan con la persona.
+
+## Comandos
+- `npm test`: todas las pruebas. Node 24, sin dependencias que instalar.
+- `npm run sw`: regenera `sw.js`. Obligatorio después de tocar `index.html`, `css/`, `js/`, `icons/` o el manifiesto; una prueba falla si se olvida.
+- `python -m http.server 4173 --bind 127.0.0.1`: ver la app en local.
+- Publicar: `npm run sw`, `npm test`, commit y `git push origin main`. La app instalada avisa cuando hay versión nueva.
+
+## Estructura
+HTML, CSS y módulos de JavaScript sin frameworks ni compilación.
+
+| Archivo | Qué hace |
+|---|---|
+| `js/calc.js` | Todos los cálculos, puros y sin pantalla. `engine(S, hoy)` devuelve saldo, pagos, proyección, deudas, metas y meses |
+| `js/app.js` | Estado, navegación, Inicio, Pagos, historial de compras, Ajustes, CSV |
+| `js/deudas.js` | Préstamos, deudas con personas, fiado en un negocio y simulador de abono |
+| `js/metas.js` | Metas de ahorro y su simulación |
+| `js/ingresos.js` | Ingresos extra y control mes a mes |
+| `js/alcanza.js` | "¿Me alcanza?": una compra contra esta quincena y las 3 siguientes |
+| `js/backup.js` | Crea y valida el respaldo antes de importar |
+| `js/store.js` | IndexedDB |
+| `js/ui.js`, `js/calendar.js` | Ayudas de pantalla y enlaces a Google Calendar |
+| `tools/` | Generadores de `sw.js` y de íconos |
+| `tests/` | Pruebas de cálculos, respaldo, PWA y arrastre |
+
+## Datos
+Colecciones en `COLS` (`js/calc.js`). Una colección o campo nuevo exige regla en `RULES` y nombre en `NAMES` (`js/backup.js`), y caso en `tests/backup.test.js`. Los respaldos viejos deben seguir entrando.
+
+- `cfg` ajustes, `sal` salarios, `deps` depósitos adelantados
+- `fixed` gastos fijos y pagos únicos. Con `cat`, `who`, `bought` es una compra que se debe
+- `paid` pagos marcados, con clave por mes (`id_AAAA-MM`, `-1`/`-2` por quincena, `_u` si es único)
+- `moves` gastos e ingresos. Un ingreso con `pending` todavía no se cobró
+- `debts` deudas (`prestamo`, `persona`, `fiado`), `dpay` abonos, `fia` compras apuntadas en un fiado
+- `metas` metas (`on` = ahorrando de verdad), `aho` plata apartada o sacada (negativa)
+- `cats` categorías propias; con `who` guardan a quién se le compra
+
+## Decisiones
+- Pago el 15 y el 28; si cae fin de semana, el viernes anterior. Los feriados no cuentan.
+- Sobrantes y faltantes pasan a la quincena siguiente.
+- **Fiado:** apuntar sube la deuda sin bajar la plata de hoy; pagar baja las dos. Por defecto se paga completo en cada salario.
+- **Compra que se debe:** sale en el historial y como pago único. Resta una sola vez, al pagarla. No anotarla además como gasto.
+- **Metas:** son una simulación hasta tocar "Empezar a ahorrar"; antes no afectan Pagos ni quincenas. Apartar a mano sí es plata real.
+- **Ingreso extra sin cobrar:** nunca cuenta como dinero hasta marcar "Ya me pagaron".
+- Sin gasto diario escrito, la app no afirma que alcanza ni recomienda montos: sería demasiado optimista.
+- Inicio prioriza anotar un gasto rápido.
+- No hace falta APK: Chrome instala la PWA.
+
+## Diseño
+Seguir `DESIGN.md` (billetes de colón): azul libre o acción, naranja deudas, rojo vencido o falta, amarillo hoy o justo, verde pagado. Máximo un billete por pantalla, botones de 48 px o más, errores junto al campo, sin guiones largos en textos visibles, tema claro y oscuro. Revisar a 320 y 375 px que nada se desborde.
+
+## Pendientes
+- Probar la instalación en un Android real.
+- El respaldo no va cifrado.
+- Decidir si el repositorio pasa a privado. GitHub Pages necesita repositorio público en el plan gratuito.
+
+## Últimos cambios
+- **2026-12-24:** metas como simulación; ingresos extra y vista "Mes a mes"; compras que se deben en el historial; este archivo de contexto.
+- **2026-12-24:** fiado con historial mensual, metas de ahorro, aviso "Lo que viene" y lista de gastos que se olvidan.
+- **2026-12-24:** primera versión publicada: PWA sin conexión, deudas, "¿Me alcanza?", respaldo y rediseño.

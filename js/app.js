@@ -5,12 +5,13 @@ import * as store from './store.js';
 import * as deudas from './deudas.js';
 import * as alcanza from './alcanza.js';
 import * as metas from './metas.js';
+import * as ingresos from './ingresos.js';
 import { $, bad, cash, clearBad, esc, fd, fdy, payRow, plural, uid } from './ui.js';
 
 const today = () => iso(new Date());
 
-let S = emptyState(), meta = {}, E = null, ready = false, editF = null, editM = null, fromHist = false, incoming = null, histCat = '', buying = '', undo = null, tt, hasPrev = false;
-const VIEWS = ['inicio', 'pagos', 'agregar', 'historial', 'cuenta', 'metas', 'deudas', 'alcanza', 'ajustes'];
+let S = emptyState(), meta = {}, E = null, ready = false, editF = null, editM = null, fromHist = false, incoming = null, histCat = '', buying = '', editB = null, undo = null, tt, hasPrev = false;
+const VIEWS = ['inicio', 'pagos', 'agregar', 'historial', 'cuenta', 'meses', 'metas', 'deudas', 'alcanza', 'ajustes'];
 
 // ---------- Guardar ----------
 const channel = 'BroadcastChannel' in self ? new BroadcastChannel('mis-finanzas') : null;
@@ -46,7 +47,7 @@ function show() {
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
   const v = VIEWS.find(x => '#' + x === location.hash) || 'inicio';
   document.querySelectorAll('.view').forEach(x => (x.hidden = x.id !== v));
-  document.querySelectorAll('[data-nav]').forEach(a => (a.hash === '#' + ({ cuenta: 'deudas', historial: 'inicio', agregar: 'inicio', ajustes: 'inicio' }[v] || v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  document.querySelectorAll('[data-nav]').forEach(a => (a.hash === '#' + ({ cuenta: 'deudas', historial: 'inicio', agregar: 'inicio', meses: 'inicio', ajustes: 'inicio' }[v] || v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   if (v === 'ajustes') fillCfg();
   if (v === 'historial') renderHist();
   if (v === 'cuenta' && ready) deudas.renderCuenta();
@@ -77,6 +78,7 @@ function render() {
   renderPagos();
   deudas.render();
   metas.render();
+  ingresos.render();
   alcanza.render();
   if (!$('ajustes').hidden) renderAjustes();
 }
@@ -118,7 +120,7 @@ function renderInicio() {
 function renderAhead() {
   const rows = E.project(3), low = rows.find(x => Math.round(x.free) < 0), when = i => (i ? `Del ${fd(rows[i].p.start)}` : 'Esta quincena');
   const text = low ? `<p class="warn">${low === rows[0] ? `Esta quincena te faltarían ${money(-low.free)}.` : `Ojo: en la quincena del ${fd(low.p.start)} te faltarían ${money(-low.free)}.`}</p>` : E.daily ? '<p><b>No te falta plata en las próximas 3 quincenas.</b></p>' : '<p><b>Falta tu gasto diario para saber si te alcanza.</b></p>';
-  $('ahead').innerHTML = `<div class="item">${text}<p class="dim">${E.daily ? `Cuenta pagos, deudas, metas y ${money(E.daily.value)} por día.` : 'Estos montos no cuentan comida ni transporte. <a class="link" href="#alcanza">Poné tu gasto diario</a>'}</p></div>`
+  $('ahead').innerHTML = `<div class="item">${text}<p class="dim">${E.daily ? `Cuenta pagos, deudas, metas y ${money(E.daily.value)} por día.` : 'Estos montos no cuentan comida ni transporte. <a class="link" href="#alcanza">Poné tu gasto diario</a>'}</p>${E.owedToMe.length ? `<p class="dim">No incluye ${money(E.owedToMe.reduce((t, m) => t + m.amount, 0))} que te deben.</p>` : ''}</div>`
     + rows.map((x, i) => `<div class="item row"><span>${when(i)}</span><span class="n ${Math.round(x.free) < 0 ? 'warn' : ''}">${money(x.free)}</span></div>`).join('');
 }
 
@@ -174,6 +176,7 @@ function openFix(id, pre) {
   $('fMon').value = f.month ?? 0; $('fDate').value = f.date || ''; $('fFrom').value = f.from || ''; $('fTo').value = f.to || '';
   document.querySelectorAll('#fixForm [aria-invalid]').forEach(clearBad);
   $('fCal').innerHTML = id ? calLinks(f) : '';
+  $('fBuy').innerHTML = id && f.freq === 'unico' && !f.debt ? (f.cat ? [f.cat] : own().filter(k => k.who).map(k => k.name)).map(n => `<button type="button" class="link" data-act="toBuy" data-id="${esc(id)}" data-cat="${esc(n)}">${f.cat ? 'Ver como compra de' : 'Pasar al historial de'} ${esc(n)}</button>`).join('') : '';
   $('fDel').hidden = !id; $('fDebt').value = S.debts[f.debt] ? f.debt : '';
   fSync();
   $('dlg').showModal();
@@ -197,7 +200,7 @@ const own = () => Object.entries(S.cats).map(([id, k]) => ({ id, ...k }));
 const asksWho = cat => own().some(k => k.name === cat && k.who);
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 // Primero a quién le compraste hace menos; después los nombres ya guardados en la categoría
-const people = cat => [...new Set([...Object.values(S.moves).filter(m => m.who && (!cat || m.cat === cat)).sort((a, b) => (a.date < b.date ? 1 : -1)).map(m => m.who), ...own().filter(k => !cat || k.name === cat).flatMap(k => k.people || [])])];
+const people = cat => [...new Set([...[...Object.values(S.moves), ...E.credit].filter(m => m.who && (!cat || m.cat === cat)).sort((a, b) => (a.date < b.date ? 1 : -1)).map(m => m.who), ...own().filter(k => !cat || k.name === cat).flatMap(k => k.people || [])])];
 // "ana" y "Ana " son la misma persona
 const person = t => people().find(p => same(p, t)) || t.trim();
 
@@ -207,7 +210,7 @@ function renderCats() {
   setCats(names, sel);
   $('quickFia').innerHTML = E.debts.filter(d => d.kind === 'fiado').map(d => `<button type="button" class="btn sec wide" data-act="fia" data-id="${esc(d.id)}" data-quick="1">Apuntar en ${esc(d.name)}</button>`).join('');
   $('quickFia').hidden = !$('quickFia').innerHTML;
-  $('quickLinks').innerHTML = own().filter(k => k.who).map(k => `<button type="button" class="link" data-act="hist" data-cat="${esc(k.name)}">Historial de ${esc(k.name)}</button>`).join('') + '<button type="button" class="link" data-act="more">Más opciones</button>';
+  $('quickLinks').innerHTML = own().filter(k => k.who).map(k => `<button type="button" class="link" data-act="hist" data-cat="${esc(k.name)}">Historial de ${esc(k.name)}</button>`).join('') + '<button type="button" class="link" data-act="newInc">Ingreso extra</button><a class="link" href="#meses">Mes a mes</a><button type="button" class="link" data-act="more">Más opciones</button>';
   $('whoList').innerHTML = people().map(p => `<option value="${esc(p)}"></option>`).join('');
   $('catList').hidden = !own().length;
   $('catList').innerHTML = own().map(k => `<div class="item row"><div><b>${esc(k.name)}</b>${k.who ? '<div class="dim">Guarda a quién le comprás</div>' : ''}</div><button class="link" data-act="delCat" data-id="${esc(k.id)}" aria-label="Eliminar ${esc(k.name)}">Eliminar</button></div>`).join('');
@@ -226,39 +229,51 @@ $('catForm').onsubmit = e => {
 };
 
 // ---------- Compras con historial ----------
-function openBuy(cat, amount = '') {
-  buying = cat;
+// id: una compra que se paga después, guardada como pago único
+function openBuy(cat, amount = '', id = null) {
+  buying = cat; editB = id;
   $('whoForm').reset();
   document.querySelectorAll('#whoForm [aria-invalid]').forEach(clearBad);
-  $('wTitle').textContent = 'Compra de ' + cat;
-  $('wAmt').value = amount; $('wDate').value = $('wDate').max = today();
+  const f = id && S.fixed[id], paid = id && S.paid[id + '_u'];
+  $('wTitle').textContent = (f ? 'Editar compra de ' : 'Compra de ') + cat;
+  $('wAmt').value = f ? fmtIn(paid ? paid.amount : E.crc(f)) : amount; $('wDate').max = today(); $('wDate').value = f ? f.bought || '' : today();
+  $('wWho').value = f?.who || ''; $('wNote').value = f?.note || '';
+  $('wOwe').checked = !!f; $('wOweL').hidden = !!f; $('wDue').value = f ? f.date : E.next.start;
+  $('wDueL').hidden = !f || !!paid;
   const last = people(cat).slice(0, 6);
   $('wLast').hidden = !last.length;
   $('wLast').innerHTML = last.map(p => `<button type="button" class="link" data-act="pickWho" data-who="${esc(p)}">${esc(p)}</button>`).join('');
   $('whoDlg').showModal();
-  $(amount ? 'wWho' : 'wAmt').focus();
+  $(amount || f ? 'wWho' : 'wAmt').focus();
 }
+$('wOwe').onchange = () => { $('wDueL').hidden = !$('wOwe').checked; };
 $('whoForm').onsubmit = e => {
   e.preventDefault();
-  const amount = num($('wAmt').value), who = person($('wWho').value), date = $('wDate').value || today();
+  const amount = num($('wAmt').value), who = person($('wWho').value), id = editB, owe = $('wOwe').checked, date = $('wDate').value || (id ? '' : today()), due = $('wDue').value, note = $('wNote').value.trim();
   if (!amount) return bad('wAmt', 'Escribí cuánto gastaste');
   if (!who) return bad('wWho', 'Escribí a quién');
   if (date > today()) return bad('wDate', 'Elegí hoy o una fecha pasada');
+  if (owe && !due) return bad('wDue', 'Elegí cuándo la pagás');
   $('whoDlg').close();
   $('qAmt').value = '';
-  commit(s => (s.moves[uid()] = { kind: 'gasto', amount, cat: buying, who, note: $('wNote').value.trim(), date, at: Date.now() }), `${money(amount)} en ${buying}`);
+  if (owe) return commit(s => {
+    const old = id && s.fixed[id], key = id || uid();
+    s.fixed[key] = { day: 1, month: 0, from: '', to: '', created: today(), at: Date.now(), ...old, name: old ? old.name : `${buying}, ${who}`, amount, cur: 'CRC', freq: 'unico', date: due, debt: '', cat: buying, who, note, bought: date };
+    if (s.paid[key + '_u']) s.paid[key + '_u'].amount = amount;
+  }, id ? 'Compra guardada' : `Compra guardada. Le debés ${money(amount)} a ${who}`);
+  commit(s => (s.moves[uid()] = { kind: 'gasto', amount, cat: buying, who, note, date, at: Date.now() }), `${money(amount)} en ${buying}`);
 };
 function renderHist() {
   if (!ready) return;
   if (!asksWho(histCat)) histCat = own().find(k => k.who)?.name || '';
   if (!histCat) return go('ajustes');
-  const h = history(S.moves, histCat, today()), n = h.last && diff(h.last, today());
+  const h = history(S.moves, histCat, today(), E.credit), n = h.last && diff(h.last, today());
   $('hTitle').textContent = histCat;
   if (!h.list.length) { $('hOut').innerHTML = '<p style="margin-top:12px">Todavía no hay compras. Cada una guardará la fecha, el monto y a quién le compraste.</p>'; return; }
-  const facts = [['Última compra', h.last && (n ? `Hace ${plural(n, 'día', 'días')}` : 'Hoy')], ['Este mes', money(h.month)], ['Comprás cada', h.every && plural(h.every, 'día', 'días')]].filter(x => x[1]);
+  const facts = [['Debés', h.owed && money(h.owed)], ['Última compra', h.last && (n ? `Hace ${plural(n, 'día', 'días')}` : 'Hoy')], ['Este mes', money(h.month)], ['Comprás cada', h.every && plural(h.every, 'día', 'días')]].filter(x => x[1]);
   $('hOut').innerHTML = `<div class="debt-card"><dl class="facts" style="margin:0">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>
-<h2>A quién</h2><div class="panel">${h.people.map(p => `<div class="item row"><div><b>${esc(p.who || 'Sin anotar')}</b><div class="dim">${plural(p.n, 'compra', 'compras')}, la última el ${fdy(p.last)}</div></div><span class="n">${money(p.total)}</span></div>`).join('')}</div>
-<h2>Compras</h2><div class="panel">${h.list.map(m => `<div class="item"><div class="row"><div><b>${fdy(m.date)}</b><div class="dim">${esc(m.who || 'Sin anotar')}${m.note ? ', ' + esc(m.note) : ''}</div></div><span class="n">${money(m.amount)}</span></div><div class="acts"><button class="link" data-act="editMove" data-id="${esc(m.id)}">Editar</button><button class="link" data-act="delMove" data-id="${esc(m.id)}">Eliminar</button></div></div>`).join('')}</div>`;
+<h2>A quién</h2><div class="panel">${h.people.map(p => `<div class="item row"><div><b>${esc(p.who || 'Sin anotar')}</b><div class="dim">${plural(p.n, 'compra', 'compras')}${p.last ? `, la última el ${fdy(p.last)}` : ''}${p.owed ? `. Le debés ${money(p.owed)}` : ''}</div></div><span class="n">${money(p.total)}</span></div>`).join('')}</div>
+<h2>Compras</h2><div class="panel">${h.list.map(m => `<div class="item"><div class="row"><div><b>${m.date ? fdy(m.date) : 'Sin fecha de compra'}</b><div class="dim">${esc(m.who || 'Sin anotar')}${m.note ? ', ' + esc(m.note) : ''}</div>${m.fix ? `<div class="dim">${m.owed ? `La debés, pagás el ${fd(m.due)}` : `Pagada el ${fd(m.paidOn)}`}</div>` : ''}</div><span class="n">${money(m.amount)}</span></div><div class="acts">${m.owed ? `<button class="link" data-act="payBuy" data-id="${esc(m.id)}">Ya la pagué</button>` : ''}<button class="link" data-act="${m.fix ? 'editBuy' : 'editMove'}" data-id="${esc(m.id)}">Editar</button><button class="link" data-act="${m.fix ? 'delBuy' : 'delMove'}" data-id="${esc(m.id)}">Eliminar</button></div></div>`).join('')}</div>`;
 }
 
 $('quick').onsubmit = e => { e.preventDefault(); num($('qAmt').value) ? $('cats').firstChild.focus() : bad('qAmt', 'Escribí cuánto gastaste'); };
@@ -336,7 +351,7 @@ function exportBackup() {
 $('csv').onclick = () => {
   const q = s => { s = String(s ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
   const rows = [
-    ...E.list('moves').map(m => [m.date, m.kind, m.cat, m.note, Math.round(m.amount), m.who]),
+    ...E.list('moves').map(m => [m.date, m.pending ? 'ingreso sin cobrar' : m.kind, m.cat, m.note, Math.round(m.amount), m.who]),
     ...Object.entries(S.paid).map(([k, v]) => [v.date, v.meta ? 'ahorro' : v.debt ? 'deuda' : 'gasto fijo', '', v.name || S.fixed[k.slice(0, k.lastIndexOf('_'))]?.name || 'Eliminado', Math.round(v.amount)]),
     ...E.list('aho').map(v => [v.date, 'ahorro', '', S.metas[v.meta]?.name || 'Eliminada', Math.round(v.amount)]),
     ...E.list('fia').map(v => [v.date, 'fiado', '', [S.debts[v.debt]?.name, v.note].filter(Boolean).join(': '), Math.round(S.debts[v.debt] ? E.toCrc(S.debts[v.debt], v.amount) : v.amount)]),
@@ -382,6 +397,10 @@ const actions = {
       late ? { label: `Lo pagué el ${fd(o.date)}`, run: () => commit(s => (s.paid[key].date = o.date), 'Fecha de pago corregida') } : {});
   },
   common: ({ i }) => { const [name, freq, month] = COMMON[i]; openFix(null, { name, freq, month: month ?? new Date().getMonth() }); $('fAmt').focus(); },
+  toBuy: ({ id, cat }) => { $('dlg').close(); openBuy(cat, '', id); },
+  editBuy: ({ id }) => openBuy(S.fixed[id].cat, '', id),
+  delBuy: ({ id }) => commit(s => { delete s.fixed[id]; delete s.paid[id + '_u']; }, 'Compra eliminada'),
+  payBuy: ({ id }) => { const f = { ...S.fixed[id], id }; commit(s => (s.paid[id + '_u'] = E.payRec({ f, id, name: f.name, date: f.date, amount: E.crc(f) }, Date.now())), 'Pagada con fecha de hoy'); },
   newFix: () => openFix(), editFix: ({ id }) => openFix(id),
   delFix: () => { const id = editF; $('dlg').close(); commit(s => delete s.fixed[id], 'Gasto fijo eliminado'); },
   editMove: ({ id }) => {
@@ -421,6 +440,7 @@ const app = { state: () => S, eng: () => E, commit, toast, go, actions, calLinks
 deudas.init(app);
 alcanza.init(app);
 metas.init(app);
+ingresos.init(app);
 
 // ---------- Inicio y actualizaciones ----------
 async function offerUpdate(reg) {

@@ -19,16 +19,16 @@ const okBal = b => b == null || (obj(b) && isDate(b.date) && isNum(b.at) && isNu
 const RULES = {
   cfg: (v, id) => id === 'main' && day(v.d1) && day(v.d2) && v.d1 < v.d2 && isNum(v.rate) && v.rate > 0 && pos(v.save) && v.save <= 100 && optPos(v.cushion) && optPos(v.daily) && okBal(v.bal),
   sal: (v, id) => isDate(id) && pos(v.a) && pos(v.b),
-  fixed: v => text(v.name) && pos(v.amount) && cur(v.cur) && isDate(v.created) && optDate(v.from) && optDate(v.to) && optText(v.debt)
+  fixed: v => text(v.name) && pos(v.amount) && cur(v.cur) && isDate(v.created) && optDate(v.from) && optDate(v.to) && optText(v.debt) && optText(v.cat) && optText(v.who) && optText(v.note) && optDate(v.bought)
     && (v.freq === 'unico' ? isDate(v.date) : v.freq === 'quincenal' || (v.freq === 'mensual' && day(v.day)) || (v.freq === 'anual' && day(v.day) && Number.isInteger(v.month) && v.month >= 0 && v.month <= 11)),
   paid: v => pos(v.amount) && isDate(v.date) && optDate(v.due) && optText(v.debt) && optText(v.meta) && optText(v.name) && (v.cap == null || isNum(v.cap)),
-  moves: v => (v.kind === 'gasto' || v.kind === 'ingreso') && pos(v.amount) && isDate(v.date) && optText(v.note) && optText(v.cat) && optText(v.who),
+  moves: v => (v.kind === 'gasto' || v.kind === 'ingreso') && pos(v.amount) && isDate(v.date) && optText(v.note) && optText(v.cat) && optText(v.who) && (v.pending == null || typeof v.pending === 'boolean'),
   deps: (v, id) => isDate(id) && isDate(v.date),
   debts: v => text(v.name) && (v.kind === 'prestamo' || v.kind === 'persona' || (v.kind === 'fiado' && typeof v.auto === 'boolean')) && pos(v.orig) && pos(v.bal) && pos(v.rate) && pos(v.cuota) && pos(v.ins) && cur(v.cur)
     && (v.freq === 'quincenal' || (v.freq === 'mensual' && day(v.day))) && isDate(v.created) && optDate(v.from),
   dpay: v => text(v.debt) && pos(v.amount) && pos(v.cap) && isDate(v.date),
   fia: v => text(v.debt) && pos(v.amount) && isDate(v.date) && optText(v.note),
-  metas: v => text(v.name) && pos(v.price) && v.price > 0 && pos(v.each) && isDate(v.created) && optDate(v.done),
+  metas: v => text(v.name) && pos(v.price) && v.price > 0 && pos(v.each) && isDate(v.created) && optDate(v.done) && (v.on == null || typeof v.on === 'boolean'),
   aho: v => text(v.meta) && isNum(v.amount) && isDate(v.date),
   cats: v => text(v.name) && !!v.name.trim() && typeof v.who === 'boolean' && (v.people == null || (Array.isArray(v.people) && v.people.every(text))),
 };

@@ -1,4 +1,5 @@
-// Pantalla de Metas: ahorro por objetivos. La plata apartada sigue en la cuenta, pero no cuenta como libre.
+// Pantalla de Metas: ahorro por objetivos. Una meta es una simulación hasta tocar "Empezar a ahorrar".
+// La plata apartada sigue en la cuenta, pero no cuenta como libre.
 import { engine, fmtIn, money, num } from './calc.js';
 import { $, bad, clearBad, esc, fd, fdy, plural, uid } from './ui.js';
 
@@ -10,6 +11,8 @@ export function init(a) {
   Object.assign(app.actions, {
     newGoal: () => openGoal(), editGoal: ({ id }) => openGoal(find(id)),
     delGoal: () => { const id = editT; $('goalDlg').close(); app.commit(s => drop(s, id), 'Meta eliminada. Su plata vuelve a estar libre'); },
+    startGoal: ({ id }) => app.commit(s => (s.metas[id].on = true), 'Listo. El aporte sale en Pagos con cada salario'),
+    stopGoal: ({ id }) => app.commit(s => (s.metas[id].on = false), 'Meta en pausa. Ya no afecta tus quincenas'),
     putGoal: ({ id }) => openMove(id, false), takeGoal: ({ id }) => openMove(id, true), buyGoal: ({ id }) => bought(find(id)),
     useEach: ({ n }) => { $('tEach').value = fmtIn(+n); $('tDate').value = ''; draw(); },
   });
@@ -22,7 +25,7 @@ export function init(a) {
 export function render() {
   const e = E(), list = [...e.goals].sort((a, b) => !!a.done - !!b.done || a.name.localeCompare(b.name, 'es'));
   $('goalTotal').innerHTML = e.goalTotal > 0 ? `<div class="bill"><h2>Llevás apartado</h2><p class="big">${money(e.goalTotal)}</p></div>` : list.length ? ''
-    : '<p style="margin-top:12px">¿Querés comprar algo grande? Poné cuánto vale y la app te dice cuánto apartar por quincena sin quedar corto.</p>';
+    : '<p style="margin-top:12px">¿Querés comprar algo grande? Poné cuánto vale y la app te simula cuánto apartar y cuándo llegás. Probar no cambia tus quincenas.</p>';
   $('goals').innerHTML = list.map(g => {
     const id = esc(g.id), saved = e.goalSaved(g), left = Math.max(0, g.price - saved), pct = Math.min(100, saved / g.price * 100), rows = e.goalRows.get(g.id);
     if (g.done) return `<article class="debt-card"><div class="row"><h2>${esc(g.name)}</h2><span class="n">Comprada</span></div><div class="row dim"><span>${money(g.price)}, ${fdy(g.done)}</span><button class="link" data-act="editGoal" data-id="${id}">Editar</button></div></article>`;
@@ -31,8 +34,9 @@ export function render() {
 <div class="bar meta" aria-hidden="true"><i style="width:${pct}%"></i></div>
 <div class="row dim"><span>${Math.floor(pct)} % apartado</span><span>${money(saved)}</span></div>
 ${facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
+${left && g.each ? (g.on ? '<p class="dim" style="margin-top:12px">Ahorrando: el aporte cuenta en tus quincenas.</p>' : `<p class="dim" style="margin-top:12px">Es una simulación. No afecta tus pagos ni tu plata libre.</p><button class="btn sec wide" style="margin-top:12px" data-act="startGoal" data-id="${id}">Empezar a ahorrar</button>`) : ''}
 ${left ? '' : `<p style="margin-top:12px"><b>Ya llegaste.</b></p><button class="btn wide" style="margin-top:12px" data-act="buyGoal" data-id="${id}">Ya la compré</button>`}
-<div class="acts">${left ? `<button class="link" data-act="putGoal" data-id="${id}">Apartar</button>` : ''}${saved > 0 ? `<button class="link" data-act="takeGoal" data-id="${id}">Sacar</button>` : ''}<button class="link" data-act="editGoal" data-id="${id}">Editar</button></div></article>`;
+<div class="acts">${left ? `<button class="link" data-act="putGoal" data-id="${id}">Apartar</button>` : ''}${saved > 0 ? `<button class="link" data-act="takeGoal" data-id="${id}">Sacar</button>` : ''}${g.on && left ? `<button class="link" data-act="stopGoal" data-id="${id}">Pausar</button>` : ''}<button class="link" data-act="editGoal" data-id="${id}">Editar</button></div></article>`;
   }).join('');
 }
 
@@ -67,7 +71,7 @@ function fromDate() {
 // Copia de los datos con la meta puesta, para ver el efecto sin guardar
 function preview(v) {
   const e = E(), s = structuredClone(app.state()), id = editT || 'prueba';
-  s.metas[id] = { created: e.today, ...s.metas[id], name: v.name || 'Meta', price: v.price, each: v.each };
+  s.metas[id] = { created: e.today, ...s.metas[id], name: v.name || 'Meta', price: v.price, each: v.each, on: true };
   if (!editT && v.have) s.aho.prueba = { meta: id, amount: v.have, date: e.today, at: Date.now() };
   const x = engine(s, e.today);
   return { x, rows: x.goalRows.get(id), after: x.project(3) };
@@ -97,7 +101,7 @@ function save(ev) {
   app.commit(s => {
     s.metas[id] = { created: E().today, ...s.metas[id], name: v.name, price: v.price, each: v.each };
     if (!editT && v.have) s.aho[uid()] = { meta: id, amount: v.have, date: E().today, at: Date.now() };
-  }, 'Meta guardada');
+  }, editT ? 'Meta guardada' : 'Simulación guardada');
   $('goalDlg').close();
   app.go('metas');
 }

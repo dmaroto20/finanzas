@@ -3,16 +3,19 @@
 
 export const COLS = ['cfg', 'sal', 'fixed', 'paid', 'moves', 'deps', 'debts', 'dpay', 'cats', 'fia', 'metas', 'aho'];
 // Historial de una categoría: compras de la más nueva a la más vieja y resumen por persona
-export function history(moves, cat, hoy) {
-  const list = Object.entries(moves).map(([id, m]) => ({ id, ...m })).filter(m => m.kind === 'gasto' && m.cat === cat)
+// credit: compras que se deben o se debían (ver engine.credit); pueden no tener fecha
+export function history(moves, cat, hoy, credit = []) {
+  const list = [...Object.entries(moves).map(([id, m]) => ({ id, ...m })), ...credit].filter(m => m.kind === 'gasto' && m.cat === cat)
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.at || 0) - (a.at || 0)));
-  const done = list.filter(m => m.date <= hoy), days = [...new Set(done.map(m => m.date))], people = new Map();
+  const done = list.filter(m => m.date <= hoy), days = [...new Set(done.map(m => m.date).filter(Boolean))], people = new Map();
   for (const m of done) {
     const p = people.get(m.who || '') || { who: m.who || '', n: 0, total: 0, last: m.date };
-    p.n++; p.total += m.amount; people.set(p.who, p);
+    p.n++; p.total += m.amount; if (m.date > p.last) p.last = m.date;
+    if (m.owed) p.owed = (p.owed || 0) + m.amount;
+    people.set(p.who, p);
   }
   return {
-    list, people: [...people.values()], last: days[0] || '', month: done.filter(m => m.date.slice(0, 7) === hoy.slice(0, 7)).reduce((t, m) => t + m.amount, 0),
+    list, people: [...people.values()], owed: done.filter(m => m.owed).reduce((t, m) => t + m.amount, 0), last: days[0] || '', month: done.filter(m => m.date.slice(0, 7) === hoy.slice(0, 7)).reduce((t, m) => t + m.amount, 0),
     every: days.length > 1 ? Math.round(diff(days.at(-1), days[0]) / (days.length - 1)) : null,
   };
 }
@@ -239,9 +242,10 @@ export function engine(S, hoy) {
     }
     return rows;
   }
+  // Una meta sin empezar (sin "on") es solo una simulación: no entra en Pagos ni en las quincenas
   const goalRows = new Map(goals.map(g => [g.id, goalPlan(g)]));
   const occGoal = (g, p) => g.done ? [] : [
-    ...goalRows.get(g.id).filter(x => x.date >= p.start && x.date < p.end),
+    ...(g.on ? goalRows.get(g.id) : []).filter(x => x.date >= p.start && x.date < p.end),
     ...Object.entries(S.paid).filter(([, v]) => v.meta === g.id && v.due >= p.start && v.due < p.end).map(([key, v]) => ({ g, id: g.id, name: g.name, date: v.due, key, amount: v.amount })),
   ];
   // Cuántos salarios hay desde uno dado hasta una fecha
@@ -255,6 +259,13 @@ export function engine(S, hoy) {
     }
     return n;
   }
+
+  // ---------- Compras que se pagan después ----------
+  // Son pagos únicos con categoría: aparecen en el historial, pero solo restan plata al pagarlos
+  const credit = fixed.filter(f => f.cat && f.freq === 'unico').map(f => {
+    const pay = S.paid[`${f.id}_u`];
+    return { id: f.id, fix: true, kind: 'gasto', cat: f.cat, who: f.who || '', note: f.note || '', date: f.bought || '', due: f.date, amount: pay ? pay.amount : crc(f), owed: !pay, paidOn: pay?.date, key: `${f.id}_u`, at: f.at };
+  });
 
   // ---------- Compromisos ----------
   const occs = p => [...fixed.flatMap(f => occFixed(f, p)), ...debts.flatMap(d => occDebt(d, p)), ...goals.flatMap(g => occGoal(g, p))].sort(byDate);
@@ -290,7 +301,8 @@ export function engine(S, hoy) {
   }
 
   // ---------- Saldo a hoy ----------
-  const moves = list('moves'), sign = m => (m.kind === 'ingreso' ? 1 : -1) * m.amount;
+  // Lo que todavía no han pagado no es dinero: queda fuera de todos los cálculos
+  const moves = list('moves').filter(m => !m.pending), owedToMe = list('moves').filter(m => m.pending).sort(byDate), sign = m => (m.kind === 'ingreso' ? 1 : -1) * m.amount;
   const passed = P.map((p, j) => ({ p, j })).filter(({ p }) => p.start <= hoy && salCounts(p));
   const cash = A.amount + sum(passed, ({ p }) => salary(p))
     + sum(moves.filter(m => m.date <= hoy && counts(m)), sign)
@@ -393,6 +405,26 @@ export function engine(S, hoy) {
     return { ...r, base, next, wasNegative: Math.round(Math.min(...base.map(x => x.free))) < 0, beyond: r.extra.filter(x => x.date >= end).length };
   }
 
+  // ---------- Mes a mes: lo que entró, se gastó y se apartó ----------
+  function months() {
+    const map = new Map(), first = Object.keys(S.sal).sort()[0];
+    const on = (date, k, n) => {
+      if (date > hoy) return;
+      const id = date.slice(0, 7), m = map.get(id) || { month: id, sal: 0, extra: 0, spend: 0, saved: 0, items: [] };
+      m[k] += n; map.set(id, m);
+      return m;
+    };
+    for (const p of P) if (first && p.nom >= first) { on(p.start, 'sal', salary(p)); on(p.start, 'saved', salary(p) * c.save / 100); }
+    for (const m of moves) { const x = on(m.date, m.kind === 'ingreso' ? 'extra' : 'spend', m.amount); if (x && m.kind === 'ingreso') x.items.push(m); }
+    for (const v of Object.values(S.paid)) on(v.date, v.meta ? 'saved' : 'spend', v.amount);
+    for (const v of Object.values(S.dpay)) on(v.date, 'spend', v.amount);
+    for (const v of Object.values(S.aho)) on(v.date, 'saved', v.amount);
+    // Al comprar una meta, lo apartado antes paga la compra
+    for (const g of goals) if (g.done) on(g.done, 'saved', -goalSaved(g));
+    for (const m of map.values()) m.items.sort((a, b) => byDate(b, a));
+    return [...map.values()].sort((a, b) => (a.month < b.month ? 1 : -1));
+  }
+
   // ---------- Corregir saldo ----------
   function setBalance(amount, apart, now, salIn = true) {
     const k = fundTotal > apart && fundTotal > 0 ? apart / fundTotal : 1;
@@ -401,7 +433,7 @@ export function engine(S, hoy) {
 
   return {
     c, P, i0, cur, next: P[i0 + 1], salary, crc, toCrc, toDebt, occs, late, isPaid, val, payRec, now, cash, saved, funds, fundTotal,
-    apart: saved + fundTotal, goals, goalSaved, goalTotal, goalRows, paydays, daily, project, afford, installments, setBalance, debts, debtBal, debtPays, ledger, plan, plans, inSpan, list,
+    apart: saved + fundTotal, goals, goalSaved, goalTotal, goalRows, paydays, credit, owedToMe, months, daily, project, afford, installments, setBalance, debts, debtBal, debtPays, ledger, plan, plans, inSpan, list,
     status: o => (isPaid(o) ? 'paid' : o.date < hoy && !o.g ? 'late' : ''),
   };
 }

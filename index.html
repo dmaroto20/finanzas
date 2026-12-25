@@ -46,6 +46,11 @@
   <div id="forgot"></div>
 </section></div>
 
+<div id="meses" class="view" hidden><section>
+  <div class="head"><h1>Mes a mes</h1><button class="btn" data-act="newInc">Ingreso extra</button></div>
+  <div id="mWait"></div><div id="mOut"></div>
+</section></div>
+
 <div id="metas" class="view" hidden><section>
   <div class="head"><h1>Metas</h1><button class="btn" data-act="newGoal">Nueva meta</button></div>
   <div id="goalTotal"></div><div id="goals"></div>
@@ -142,6 +147,7 @@
   <button class="btn">Guardar</button>
   <button type="button" class="btn sec" id="fConv" data-act="toDebt">Convertir en deuda</button>
   <div id="fCal"></div>
+  <div class="acts" id="fBuy"></div>
   <div class="two"><button type="button" class="btn sec danger" id="fDel" data-act="delFix">Eliminar</button><button type="button" class="btn sec" data-act="close">Cancelar</button></div>
 </form></dialog>
 
@@ -173,6 +179,8 @@
   <label>¿A quién le compraste?<input id="wWho" autocomplete="off" maxlength="40" list="whoList" placeholder="Nombre o apodo"></label>
   <div class="acts" id="wLast"></div>
   <div class="two"><label>Fecha<input id="wDate" type="date"></label><label>Detalle (opcional)<input id="wNote" autocomplete="off" maxlength="60" placeholder="Cantidad"></label></div>
+  <label class="check" id="wOweL"><input type="checkbox" id="wOwe">Todavía la debo</label>
+  <label id="wDueL">¿Cuándo la pagás?<input id="wDue" type="date"></label>
   <button class="btn">Guardar</button><button type="button" class="btn sec" data-act="close">Cancelar</button>
 </form></dialog>
 <dialog id="fiaDlg" aria-labelledby="gTitle"><h2 id="gTitle"></h2><form id="fiaForm">
@@ -182,10 +190,20 @@
   <button class="btn">Guardar</button>
   <div class="two"><button type="button" class="btn sec danger" id="gDel" data-act="delFia">Eliminar</button><button type="button" class="btn sec" data-act="close">Cancelar</button></div>
 </form></dialog>
+<dialog id="incDlg" aria-labelledby="iTitle"><h2 id="iTitle"></h2><form id="incForm">
+  <div class="two"><label>Monto<input id="iAmt" inputmode="decimal" autocomplete="off"></label><label>Moneda<select id="iCur"><option value="CRC">Colones</option><option value="USD">Dólares</option></select></label></div>
+  <label>¿De qué trabajo? (opcional)<input id="iNote" maxlength="60" autocomplete="off" placeholder="Página web"></label>
+  <label class="check"><input type="checkbox" id="iPend">Todavía no me lo pagan</label>
+  <label><span id="iDateT">Fecha</span><input id="iDate" type="date"></label>
+  <label id="iGoalL">Apartar una parte para<select id="iGoal"></select></label>
+  <label id="iPartL">¿Cuánto apartás?<input id="iPart" inputmode="decimal" autocomplete="off"></label>
+  <button class="btn">Guardar</button>
+  <div class="two"><button type="button" class="btn sec danger" id="iDel" data-act="delInc">Eliminar</button><button type="button" class="btn sec" data-act="close">Cancelar</button></div>
+</form></dialog>
 <dialog id="goalDlg" aria-labelledby="tTitle"><h2 id="tTitle"></h2><form id="goalForm">
   <label>¿Qué querés comprar?<input id="tName" maxlength="40" autocomplete="off" placeholder="Computadora"></label>
   <div class="two"><label>¿Cuánto vale?<input id="tPrice" inputmode="decimal" autocomplete="off"></label><label>Moneda<select id="tCur"><option value="CRC">Colones</option><option value="USD">Dólares</option></select></label></div>
-  <label id="tHaveL">Ya tengo apartado (opcional)<input id="tHave" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+  <label id="tHaveL">Ya aparté, se resta de lo libre (opcional)<input id="tHave" inputmode="decimal" autocomplete="off" placeholder="0"></label>
   <div class="two"><label>Apartar por salario<input id="tEach" inputmode="decimal" autocomplete="off" placeholder="0"></label><label>O para esta fecha<input id="tDate" type="date"></label></div>
   <div id="tOut" class="stack" style="margin:0" aria-live="polite"></div>
   <button class="btn">Guardar</button>

@@ -294,7 +294,7 @@ test('metas: apartar baja lo libre pero no el saldo; comprar libera lo apartado'
     const S = emptyState();
     S.cfg.main = { d1: 15, d2: 28, rate: 500, save: 0 };
     S.sal['2026-12-15'] = { a: 100000, b: 100000 };
-    S.metas.g = { name: 'Compu', price: 70000, each: 30000, created: '2026-12-24' };
+    S.metas.g = { name: 'Compu', price: 70000, each: 30000, created: '2026-12-24', on: true };
     return S;
   };
   const S = mk();
@@ -348,4 +348,75 @@ test('metas: cientos de casos, el plan suma justo lo que falta y sigue los salar
     assert.ok(r.every((x, j) => x.date >= hoy && (!j || x.date > r[j - 1].date)));
     assert.equal(new Set(r.map(x => x.key)).size, r.length);
   }
+});
+
+test('compra que se debe: está en el historial y resta una sola vez', () => {
+  const S = emptyState();
+  S.cfg.main = { d1: 15, d2: 28, rate: 500, save: 0 };
+  S.sal['2026-12-15'] = { a: 100000, b: 100000 };
+  const w = { name: 'Café, Ana', cur: 'CRC', freq: 'unico', day: 1, from: '', to: '', created: '2026-12-20', cat: 'Café', who: 'Ana' };
+  S.fixed.w = { ...w, amount: 7000, date: '2026-12-28', bought: '2026-12-20' };
+  S.fixed.x = { ...w, amount: 3000, date: '2026-12-30', bought: '' };
+  S.moves.m = { kind: 'gasto', amount: 1000, cat: 'Café', who: 'Ana', date: '2026-12-10', at: 1 };
+  let e = engine(S, '2026-12-24'), h = history(S.moves, 'Café', '2026-12-24', e.credit);
+  assert.equal(h.owed, 10000);
+  assert.deepEqual(h.people, [{ who: 'Ana', n: 3, total: 11000, last: '2026-12-20', owed: 10000 }]);
+  assert.equal(h.month, 8000);
+  assert.equal(h.last, '2026-12-20');
+  assert.equal(h.every, 10);
+  assert.equal(h.list.at(-1).date, '');
+  e = engine(S, '2026-12-28');
+  const before = e.now.free, cash = e.cash, o = e.now.occs.find(x => x.id === 'w');
+  S.paid[o.key] = e.payRec(o, 9);
+  e = engine(S, '2026-12-28');
+  assert.equal(e.now.free, before);
+  assert.equal(e.cash, cash - 7000);
+  h = history(S.moves, 'Café', '2026-12-28', e.credit);
+  assert.equal(h.owed, 3000);
+  assert.equal(h.list.length, 3);
+});
+
+test('ingreso extra: lo que deben no cuenta hasta cobrarlo, y cada mes cuadra', () => {
+  const S = emptyState();
+  S.cfg.main = { d1: 15, d2: 28, rate: 500, save: 0 };
+  S.sal['2026-12-15'] = { a: 100000, b: 120000 };
+  let e = engine(S, '2026-12-24');
+  const free = e.now.free, ahead = e.project(3).map(r => r.free);
+  S.moves.i = { kind: 'ingreso', cat: 'Ingreso extra', amount: 50000, date: '2026-12-26', at: 1, pending: true };
+  e = engine(S, '2026-12-24');
+  assert.equal(e.now.free, free);
+  assert.deepEqual(e.project(3).map(r => r.free), ahead);
+  assert.equal(e.owedToMe.length, 1);
+  S.moves.i = { ...S.moves.i, pending: undefined, date: '2026-12-24' };
+  S.metas.g = { name: 'Compu', price: 20000, each: 0, created: '2026-12-24' };
+  S.aho.a = { meta: 'g', amount: 20000, date: '2026-12-24', at: 2 };
+  S.moves.g = { kind: 'gasto', cat: 'Comida', amount: 8000, date: '2026-12-24', at: 3 };
+  e = engine(S, '2026-12-24');
+  assert.equal(e.now.free, free + 50000 - 20000 - 8000);
+  S.metas.g.done = '2027-01-10';
+  S.moves.c = { kind: 'gasto', cat: 'Otros', amount: 20000, date: '2027-01-10', at: 4, once: true };
+  e = engine(S, '2027-01-12');
+  const m = e.months();
+  assert.deepEqual(m.map(({ items, ...x }) => x), [
+    { month: '2027-01', sal: 0, extra: 0, spend: 20000, saved: -20000 },
+    { month: '2026-12', sal: 220000, extra: 50000, spend: 8000, saved: 20000 },
+  ]);
+  // Sumados, los meses dan el dinero que hay en la cuenta
+  assert.equal(m.reduce((t, x) => t + x.sal + x.extra - x.spend, 0), e.cash);
+});
+
+test('meta simulada: muestra el plan sin tocar pagos ni quincenas', () => {
+  const S = emptyState();
+  S.sal['2026-12-15'] = { a: 100000, b: 100000 };
+  const base = engine(S, '2026-12-24'), free = base.project(3).map(r => r.free);
+  S.metas.g = { name: 'Compu', price: 70000, each: 30000, created: '2026-12-24' };
+  let e = engine(S, '2026-12-24');
+  assert.equal(e.goalRows.get('g').length, 3);
+  assert.equal(e.occs(e.next).length, 0);
+  assert.deepEqual(e.project(3).map(r => r.free), free);
+  assert.deepEqual(e.months(), base.months());
+  S.metas.g.on = true;
+  e = engine(S, '2026-12-24');
+  assert.equal(e.occs(e.next).length, 1);
+  assert.equal(e.project(1)[1].free, free[1] - 30000);
 });
