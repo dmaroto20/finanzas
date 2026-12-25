@@ -1,7 +1,7 @@
 // Motor de cálculo: fechas, saldos, deudas y proyecciones.
 // No toca la pantalla ni el almacenamiento, para poder probarlo solo.
 
-export const COLS = ['cfg', 'sal', 'fixed', 'paid', 'moves', 'deps', 'debts', 'dpay', 'cats'];
+export const COLS = ['cfg', 'sal', 'fixed', 'paid', 'moves', 'deps', 'debts', 'dpay', 'cats', 'fia'];
 // Historial de una categoría: compras de la más nueva a la más vieja y resumen por persona
 export function history(moves, cat, hoy) {
   const list = Object.entries(moves).map(([id, m]) => ({ id, ...m })).filter(m => m.kind === 'gasto' && m.cat === cat)
@@ -125,7 +125,32 @@ export function engine(S, hoy) {
     ...list('dpay').filter(v => v.debt === d.id).map(v => ({ ...v, col: 'dpay' })),
   ].sort((a, b) => byDate(a, b) || (a.at || 0) - (b.at || 0));
   // Saldo escrito por la persona menos el capital pagado después de escribirlo
-  const debtBal = d => Math.max(0, d.bal - sum(debtPays(d).filter(v => (v.at || 0) > (d.balAt || 0)), v => v.cap || 0));
+  // En una cuenta de fiado, además, lo apuntado después suma
+  const fresh = (d, v) => (v.at || 0) > (d.balAt || 0);
+  const charges = d => list('fia').filter(v => v.debt === d.id);
+  const debtBal = d => Math.max(0, d.bal + sum(charges(d).filter(v => fresh(d, v)), v => v.amount) - sum(debtPays(d).filter(v => fresh(d, v)), v => v.cap || 0));
+  // Desde cuándo se debe algo: las fechas de pago en que la cuenta estaba en cero no cuentan como vencidas
+  function owedSince(d) {
+    let bal = d.bal, since = d.created;
+    const ev = [...charges(d).map(v => ({ ...v, n: v.amount })), ...debtPays(d).map(v => ({ ...v, n: -(v.cap || 0) }))].filter(v => fresh(d, v))
+      .sort((a, b) => byDate(a, b) || (a.at || 0) - (b.at || 0));
+    // Una compra vieja anotada hoy se paga en la próxima fecha, no nace vencida
+    for (const v of ev) {
+      if (bal <= EPS && v.n > 0) { const noted = iso(new Date(v.at || 0)); since = noted > v.date ? noted : v.date; }
+      bal += v.n;
+    }
+    return since;
+  }
+  // Lo apuntado y lo pagado, mes por mes, del más nuevo al más viejo
+  function ledger(d) {
+    const months = new Map();
+    for (const v of [...charges(d).map(v => ({ ...v, type: 'compra' })), ...debtPays(d).map(v => ({ ...v, type: 'pago' }))].sort((a, b) => byDate(b, a) || (b.at || 0) - (a.at || 0))) {
+      const k = v.date.slice(0, 7), m = months.get(k) || { month: k, charged: 0, paid: 0, items: [] };
+      if (v.type === 'compra') m.charged += v.amount; else m.paid += v.cap || 0;
+      m.items.push(v); months.set(k, m);
+    }
+    return [...months.values()];
+  }
 
   function* dueDates(d) {
     const start = d.from || d.created, s = D(start);
@@ -159,14 +184,16 @@ export function engine(S, hoy) {
       }
     };
     let never = false;
-    if (d.cuota > 0 && bal > EPS) {
+    // El fiado se paga completo en la próxima fecha
+    const tab = d.kind === 'fiado', cuota = tab ? (d.auto ? bal : 0) : d.cuota, since = tab ? owedSince(d) : '';
+    if (cuota > 0 && bal > EPS) {
       let done = false;
-      for (const due of dueDates(d)) {
-        if (S.paid[due.key]) continue;
+      for (const due of dueDates(tab ? { ...d, from: since } : d)) {
+        if (S.paid[due.key] || (tab && due.date <= since)) continue;
         applyUntil(due.date);
         if (bal <= EPS) { done = true; break; }
         const int = bal * r;
-        let cap = d.cuota - ins - int;
+        let cap = cuota - ins - int;
         if (cap + each <= EPS && !planned.length) break;
         cap = Math.min(bal, cap + each);
         bal -= cap;
@@ -334,7 +361,7 @@ export function engine(S, hoy) {
 
   return {
     c, P, i0, cur, next: P[i0 + 1], salary, crc, toCrc, toDebt, occs, late, isPaid, val, payRec, now, cash, saved, funds, fundTotal,
-    apart: saved + fundTotal, daily, project, afford, installments, setBalance, debts, debtBal, debtPays, plan, plans, inSpan, list,
+    apart: saved + fundTotal, daily, project, afford, installments, setBalance, debts, debtBal, debtPays, ledger, plan, plans, inSpan, list,
     status: o => (isPaid(o) ? 'paid' : o.date < hoy ? 'late' : ''),
   };
 }

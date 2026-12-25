@@ -219,3 +219,72 @@ test('gasto diario automático: solo quincenas completas y sin compras puntuales
   const d = engine(S, '2027-01-30').daily;
   assert.equal(d.auto, true); near(d.value, 31000 / 31);
 });
+
+test('fiado: apuntar no baja el dinero, pagar sí, y el historial suma por mes', () => {
+  const base = () => {
+    const S = emptyState();
+    S.cfg.main = { d1: 15, d2: 28, rate: 500, save: 0 };
+    S.sal['2026-12-15'] = { a: 100000, b: 100000 };
+    S.debts.t = { name: 'Súper', kind: 'fiado', auto: true, orig: 0, bal: 0, balAt: 1, rate: 0, cuota: 0, ins: 0, cur: 'CRC', freq: 'quincenal', day: 1, created: '2026-12-15', from: '' };
+    return S;
+  };
+  const buy = (S, id, date, amount, at) => (S.fia[id] = { debt: 't', date, amount, at, note: '' });
+  let S = base(), e = engine(S, '2026-12-24');
+  const free = e.now.free;
+  assert.equal(e.occs(e.next).length, 0);
+  buy(S, 'a', '2026-12-18', 4000, 10); buy(S, 'b', '2026-12-24', 6000, 11);
+  e = engine(S, '2026-12-24');
+  const d = e.debts[0];
+  assert.equal(e.debtBal(d), 10000);
+  assert.equal(e.now.free, free);
+  assert.deepEqual(e.occs(e.next).map(o => [o.date, o.amount]), [['2026-12-28', 10000]]);
+  assert.equal(e.project(1)[1].free, free + 90000);
+  // Pago parcial y después completo desde Pagos
+  S.dpay.p = { debt: 't', amount: 3000, cap: 3000, date: '2026-12-24', at: 12 };
+  e = engine(S, '2026-12-24');
+  assert.equal(e.now.free, free - 3000);
+  assert.equal(e.occs(e.next)[0].amount, 7000);
+  e = engine(S, '2026-12-28');
+  const o = e.now.occs[0];
+  S.paid[o.key] = e.payRec(o, 20);
+  e = engine(S, '2026-12-28');
+  assert.equal(e.debtBal(e.debts[0]), 0);
+  // Lo nuevo se paga con el siguiente salario, no aparece vencido
+  buy(S, 'c', '2027-02-02', 2500, 30);
+  e = engine(S, '2027-02-03');
+  assert.equal(e.late.length, 0);
+  assert.deepEqual(e.occs(e.next).map(x => [x.date, x.amount]), [['2027-02-15', 2500]]);
+  assert.deepEqual(e.ledger(e.debts[0]).map(m => [m.month, m.charged, m.paid]), [['2027-02', 2500, 0], ['2026-12', 10000, 10000]]);
+  // Si pasa la fecha sin pagar, sí queda vencido
+  e = engine(S, '2027-02-27');
+  assert.equal(e.late[0]?.amount ?? e.now.occs[0].amount, 2500);
+  // "Cuando pueda" no pone fecha
+  S.debts.t.auto = false;
+  e = engine(S, '2027-02-03');
+  assert.equal(e.occs(e.next).length, 0);
+  assert.equal(e.debtBal(e.debts[0]), 2500);
+});
+
+test('fiado: comprar el mismo día de pago pasa al siguiente, aun con fin de semana', () => {
+  const S = emptyState();
+  S.cfg.main = { d1: 15, d2: 28, rate: 500, save: 0 };
+  S.sal['2026-12-15'] = { a: 100000, b: 100000 };
+  S.debts.t = { name: 'Súper', kind: 'fiado', auto: true, orig: 0, bal: 0, balAt: 1, rate: 0, cuota: 0, ins: 0, cur: 'CRC', freq: 'quincenal', day: 1, created: '2026-12-15', from: '' };
+  // El 28 de febrero de 2027 es domingo: se paga el viernes 26
+  for (const day of ['2027-02-26', '2027-02-27']) {
+    S.fia = { a: { debt: 't', date: day, amount: 1000, at: 5 } };
+    const e = engine(S, day);
+    assert.equal(e.late.length, 0);
+    assert.equal(e.plans.get('t').rows[0].date, '2027-03-15');
+  }
+});
+
+test('fiado: anotar hoy una compra vieja no la deja vencida', () => {
+  const S = emptyState();
+  S.sal['2026-12-15'] = { a: 100000, b: 100000 };
+  S.debts.t = { name: 'Súper', kind: 'fiado', auto: true, orig: 0, bal: 0, balAt: 1, rate: 0, cuota: 0, ins: 0, cur: 'CRC', freq: 'quincenal', day: 1, created: '2026-12-15', from: '' };
+  S.fia.a = { debt: 't', date: '2026-11-20', amount: 1000, at: new Date(2026, 11, 24, 10).getTime() };
+  const e = engine(S, '2026-12-24');
+  assert.equal(e.late.length, 0);
+  assert.equal(e.plans.get('t').rows[0].date, '2026-12-28');
+});

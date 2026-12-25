@@ -27,6 +27,7 @@
     <form id="quick">
       <label id="qAmtL">Anotar un gasto<span class="money"><input id="qAmt" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0"></span></label>
       <div class="cats" id="cats" role="group" aria-label="Guardar en la categoría"></div>
+      <div class="stack" id="quickFia" style="margin:0"></div>
       <div class="acts" id="quickLinks"></div>
     </form>
     <div class="bill" id="freeBill"><h1 id="freeLabel">Te queda libre</h1><p class="big" id="free"></p><p id="daily"></p><button class="btn" id="dep" data-act="deposit" hidden>Ya me depositaron</button></div>
@@ -63,6 +64,11 @@
 <div id="deudas" class="view" hidden><section>
   <div class="head"><h1>Deudas</h1><button class="btn" data-act="newDebt">Nueva deuda</button></div>
   <div id="debtTotal"></div><div id="debts"></div>
+</section></div>
+
+<div id="cuenta" class="view" hidden><section>
+  <h1 id="cTitle">Fiado</h1>
+  <div id="cOut"></div>
 </section></div>
 
 <div id="alcanza" class="view" hidden><section>
@@ -132,14 +138,14 @@
 </form></dialog>
 
 <dialog id="debtDlg" aria-labelledby="dTitle"><h2 id="dTitle">Nueva deuda</h2><form id="debtForm">
-  <label>Tipo<select id="dKind"><option value="prestamo">Préstamo con cuota fija</option><option value="persona">Le debo a una persona</option></select></label>
+  <label>Tipo<select id="dKind"><option value="prestamo">Préstamo con cuota fija</option><option value="persona">Le debo a una persona</option><option value="fiado">Fiado en un negocio</option></select></label>
   <label>Nombre<input id="dName" maxlength="40" autocomplete="off" placeholder="Préstamo del carro"></label>
   <div class="two"><label>Saldo de hoy<input id="dBal" inputmode="decimal" autocomplete="off"></label><label>Moneda<select id="dCur"><option value="CRC">Colones</option><option value="USD">Dólares</option></select></label></div>
-  <label>Monto original (opcional)<input id="dOrig" inputmode="decimal" autocomplete="off" placeholder="Para calcular tu avance"></label>
+  <label id="dOrigL">Monto original (opcional)<input id="dOrig" inputmode="decimal" autocomplete="off" placeholder="Para calcular tu avance"></label>
   <div class="two" id="dLoan"><label>Tasa anual (%)<input id="dRate" inputmode="decimal" autocomplete="off" placeholder="0"></label><label>Seguros en la cuota<input id="dIns" inputmode="decimal" autocomplete="off" placeholder="0"></label></div>
-  <div class="two"><label><span id="dCuotaT">Cuota</span><input id="dCuota" inputmode="decimal" autocomplete="off"></label><label>Se paga<select id="dFreq"><option value="mensual">Cada mes</option><option value="quincenal">En cada salario</option></select></label></div>
+  <div class="two"><label id="dCuotaL"><span id="dCuotaT">Cuota</span><input id="dCuota" inputmode="decimal" autocomplete="off"></label><label>Se paga<select id="dFreq"><option value="mensual">Cada mes</option><option value="quincenal">En cada salario</option><option value="libre" id="dLibre">Cuando pueda</option></select></label></div>
   <label id="dNextL">Fecha del próximo pago<input id="dNext" type="date"></label><label id="dPayL">Próximo pago<select id="dPay"></select></label>
-  <p class="dim">El banco puede redondear distinto. Si tu saldo no calza, editalo aquí.</p>
+  <p class="dim" id="dHelp"></p>
   <button class="btn">Guardar</button>
   <div id="dCal"></div>
   <div class="two"><button type="button" class="btn sec danger" id="dDel" data-act="delDebt">Eliminar</button><button type="button" class="btn sec" data-act="close">Cancelar</button></div>
@@ -147,7 +153,7 @@
 
 <dialog id="simDlg" aria-labelledby="sTitle"><h2 id="sTitle">Abono extra</h2><form id="simForm">
   <label><span id="sCur">Monto</span><input id="sAmt" inputmode="decimal" autocomplete="off" placeholder="20.000"></label>
-  <label>Cuándo<select id="sMode"><option value="once">Una sola vez</option><option value="each" id="sEach">En cada cuota</option></select></label>
+  <label id="sModeL">Cuándo<select id="sMode"><option value="once">Una sola vez</option><option value="each" id="sEach">En cada cuota</option></select></label>
   <label id="sDateL">Fecha del abono<input id="sDate" type="date"></label>
   <div id="simOut" aria-live="polite"></div>
   <button type="button" class="btn" id="sDo" data-act="simDo"></button><button type="button" class="btn" id="sRaise" data-act="simRaise"></button>
@@ -160,6 +166,13 @@
   <div class="acts" id="wLast"></div>
   <div class="two"><label>Fecha<input id="wDate" type="date"></label><label>Detalle (opcional)<input id="wNote" autocomplete="off" maxlength="60" placeholder="Cantidad"></label></div>
   <button class="btn">Guardar</button><button type="button" class="btn sec" data-act="close">Cancelar</button>
+</form></dialog>
+<dialog id="fiaDlg" aria-labelledby="gTitle"><h2 id="gTitle"></h2><form id="fiaForm">
+  <label>Monto<input id="gAmt" inputmode="decimal" autocomplete="off"></label>
+  <label>¿Qué llevaste? (opcional)<input id="gNote" autocomplete="off" maxlength="60" placeholder="Pan, leche"></label>
+  <label>Fecha<input id="gDate" type="date"></label>
+  <button class="btn">Guardar</button>
+  <div class="two"><button type="button" class="btn sec danger" id="gDel" data-act="delFia">Eliminar</button><button type="button" class="btn sec" data-act="close">Cancelar</button></div>
 </form></dialog>
 <datalist id="whoList"></datalist>
 

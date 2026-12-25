@@ -24,12 +24,13 @@ const RULES = {
   paid: v => pos(v.amount) && isDate(v.date) && optDate(v.due) && optText(v.debt) && optText(v.name) && (v.cap == null || isNum(v.cap)),
   moves: v => (v.kind === 'gasto' || v.kind === 'ingreso') && pos(v.amount) && isDate(v.date) && optText(v.note) && optText(v.cat) && optText(v.who),
   deps: (v, id) => isDate(id) && isDate(v.date),
-  debts: v => text(v.name) && (v.kind === 'prestamo' || v.kind === 'persona') && pos(v.orig) && pos(v.bal) && pos(v.rate) && pos(v.cuota) && pos(v.ins) && cur(v.cur)
+  debts: v => text(v.name) && (v.kind === 'prestamo' || v.kind === 'persona' || (v.kind === 'fiado' && typeof v.auto === 'boolean')) && pos(v.orig) && pos(v.bal) && pos(v.rate) && pos(v.cuota) && pos(v.ins) && cur(v.cur)
     && (v.freq === 'quincenal' || (v.freq === 'mensual' && day(v.day))) && isDate(v.created) && optDate(v.from),
   dpay: v => text(v.debt) && pos(v.amount) && pos(v.cap) && isDate(v.date),
+  fia: v => text(v.debt) && pos(v.amount) && isDate(v.date) && optText(v.note),
   cats: v => text(v.name) && !!v.name.trim() && typeof v.who === 'boolean' && (v.people == null || (Array.isArray(v.people) && v.people.every(text))),
 };
-const NAMES = { cfg: 'ajustes', sal: 'salarios', fixed: 'gastos fijos', paid: 'pagos', moves: 'movimientos', deps: 'depósitos', debts: 'deudas', dpay: 'abonos', cats: 'categorías' };
+const NAMES = { cfg: 'ajustes', sal: 'salarios', fixed: 'gastos fijos', paid: 'pagos', moves: 'movimientos', deps: 'depósitos', debts: 'deudas', dpay: 'abonos', cats: 'categorías', fia: 'compras fiadas' };
 
 // La versión 1 marcaba los pagos con la fecha exacta; ahora se usa el mes
 function upgradePaid(data) {

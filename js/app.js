@@ -9,7 +9,7 @@ import { $, bad, cash, clearBad, esc, fd, fdy, payRow, plural, uid } from './ui.
 const today = () => iso(new Date());
 
 let S = emptyState(), meta = {}, E = null, ready = false, editF = null, editM = null, fromHist = false, incoming = null, histCat = '', buying = '', undo = null, tt, hasPrev = false;
-const VIEWS = ['inicio', 'pagos', 'agregar', 'historial', 'deudas', 'alcanza', 'ajustes'];
+const VIEWS = ['inicio', 'pagos', 'agregar', 'historial', 'cuenta', 'deudas', 'alcanza', 'ajustes'];
 
 // ---------- Guardar ----------
 const channel = 'BroadcastChannel' in self ? new BroadcastChannel('mis-finanzas') : null;
@@ -45,9 +45,10 @@ function show() {
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
   const v = VIEWS.find(x => '#' + x === location.hash) || 'inicio';
   document.querySelectorAll('.view').forEach(x => (x.hidden = x.id !== v));
-  document.querySelectorAll('[data-nav]').forEach(a => (a.hash === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  document.querySelectorAll('[data-nav]').forEach(a => (a.hash === '#' + ({ cuenta: 'deudas', historial: 'inicio', agregar: 'inicio' }[v] || v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   if (v === 'ajustes') fillCfg();
   if (v === 'historial') renderHist();
+  if (v === 'cuenta' && ready) deudas.renderCuenta();
   scrollTo(0, 0);
 }
 const go = v => { if (location.hash === '#' + v) show(); else location.hash = v; };
@@ -186,6 +187,8 @@ function renderCats() {
   const names = [...own().map(k => k.name), ...BASE], sel = $('mCat').value;
   $('cats').innerHTML = names.map(n => `<button type="button" data-act="quick" data-cat="${esc(n)}">${esc(n)}</button>`).join('');
   setCats(names, sel);
+  $('quickFia').innerHTML = E.debts.filter(d => d.kind === 'fiado').map(d => `<button type="button" class="btn sec wide" data-act="fia" data-id="${esc(d.id)}" data-quick="1">Apuntar en ${esc(d.name)}</button>`).join('');
+  $('quickFia').hidden = !$('quickFia').innerHTML;
   $('quickLinks').innerHTML = own().filter(k => k.who).map(k => `<button type="button" class="link" data-act="hist" data-cat="${esc(k.name)}">Historial de ${esc(k.name)}</button>`).join('') + '<button type="button" class="link" data-act="more">Más opciones</button>';
   $('whoList').innerHTML = people().map(p => `<option value="${esc(p)}"></option>`).join('');
   $('catList').hidden = !own().length;
@@ -317,6 +320,7 @@ $('csv').onclick = () => {
   const rows = [
     ...E.list('moves').map(m => [m.date, m.kind, m.cat, m.note, Math.round(m.amount), m.who]),
     ...Object.entries(S.paid).map(([k, v]) => [v.date, v.debt ? 'deuda' : 'gasto fijo', '', v.name || S.fixed[k.slice(0, k.lastIndexOf('_'))]?.name || 'Eliminado', Math.round(v.amount)]),
+    ...E.list('fia').map(v => [v.date, 'fiado', '', [S.debts[v.debt]?.name, v.note].filter(Boolean).join(': '), Math.round(S.debts[v.debt] ? E.toCrc(S.debts[v.debt], v.amount) : v.amount)]),
     ...E.list('dpay').map(v => [v.date, 'abono a deuda', '', S.debts[v.debt]?.name || 'Eliminada', Math.round(v.amount)]),
   ].sort((a, b) => (a[0] < b[0] ? -1 : 1));
   download(`mis-finanzas-${today()}.csv`, '\ufeff' + [['Fecha', 'Tipo', 'Categoría', 'Detalle', 'Monto CRC', 'A quién'], ...rows].map(r => r.map(q).join(',')).join('\r\n'), 'text/csv');
@@ -331,7 +335,7 @@ $('file').onchange = async () => {
   } catch (err) { return toast(err.message); }
   const now = Object.fromEntries(Object.keys(incoming.counts).map(k => [k, Object.keys(S[k] || {}).length]));
   $('impInfo').textContent = incoming.exportedAt ? `Respaldo del ${fdy(incoming.exportedAt)}.` : 'Respaldo sin fecha.';
-  $('impRows').innerHTML = [['Gastos fijos', 'fixed'], ['Deudas', 'debts'], ['Pagos marcados', 'paid'], ['Abonos', 'dpay'], ['Movimientos', 'moves'], ['Categorías propias', 'cats']]
+  $('impRows').innerHTML = [['Gastos fijos', 'fixed'], ['Deudas', 'debts'], ['Pagos marcados', 'paid'], ['Abonos', 'dpay'], ['Movimientos', 'moves'], ['Compras fiadas', 'fia'], ['Categorías propias', 'cats']]
     .map(([n, k]) => `<tr><th scope="row">${n}</th><td>${now[k]}</td><td>${incoming.counts[k]}</td></tr>`).join('');
   $('imp').showModal();
 };

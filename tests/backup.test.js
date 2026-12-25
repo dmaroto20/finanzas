@@ -15,6 +15,8 @@ const full = () => {
   S.dpay.p = { debt: 'd', amount: 500, cap: 500, date: '2026-12-24', at: 8 };
   S.cats.k = { name: 'Café en grano', who: true, people: ['Ana', 'Luis'] };
   S.moves.w = { kind: 'gasto', amount: 9000, date: '2026-12-20', cat: 'Café en grano', who: 'Ana', note: '', at: 4 };
+  S.debts.t = { name: 'Súper', kind: 'fiado', auto: true, orig: 0, bal: 0, balAt: 1, rate: 0, cuota: 0, ins: 0, cur: 'CRC', freq: 'quincenal', day: 1, created: '2026-12-20', from: '' };
+  S.fia.c = { debt: 't', amount: 3500, date: '2026-12-21', note: 'Pan', at: 5 };
   return S;
 };
 
@@ -27,7 +29,7 @@ test('rechaza archivos ajenos, cortados, nuevos o con datos malos', () => {
   const t = makeBackup(full(), '2026-12-24');
   const mut = f => { const o = JSON.parse(t); f(o); return JSON.stringify(o); };
   for (const bad of ['', 'hola', t.slice(0, 200), '{}', '[]', 'null',
-    mut(o => (o.version = 99)), mut(o => (o.app = 'otra')), mut(o => (o.data.moves.m.amount = '500')), mut(o => (o.data.moves.m.amount = -1)), mut(o => (o.data.moves.w.who = 5)), mut(o => (o.data.cats.k.name = ' ')), mut(o => (o.data.cats.k.people = [1])),
+    mut(o => (o.version = 99)), mut(o => (o.app = 'otra')), mut(o => (o.data.moves.m.amount = '500')), mut(o => (o.data.moves.m.amount = -1)), mut(o => (o.data.moves.w.who = 5)), mut(o => (o.data.cats.k.name = ' ')), mut(o => (o.data.fia.c.amount = -1)), mut(o => delete o.data.debts.t.auto), mut(o => (o.data.cats.k.people = [1])),
     mut(o => (o.data.moves.m.date = '2026-02-31')), mut(o => (o.data.cfg.main.d1 = 30)), mut(o => (o.data.fixed = [])), mut(o => (o.data.fixed['a"b'] = o.data.fixed.x))])
     assert.throws(() => readBackup(bad), Error);
 });
