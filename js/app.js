@@ -110,10 +110,11 @@ function renderInicio() {
   if ($('free').textContent && $('free').textContent !== free) { $('free').classList.remove('tick'); void $('free').offsetWidth; $('free').classList.add('tick'); }
   $('free').textContent = free;
   $('daily').textContent = Math.round(r.free) > 0 ? `${money(r.free / left)} por día hasta el ${fd(r.p.end)}` : `Tu próximo salario entra el ${fd(r.p.end)}`;
+  if (r.trips) $('daily').textContent += `. Ya aparta ${money(r.trips)} para tus gastos por día fijo`;
   renderAhead();
   $('line').innerHTML = [...r.occs, ...E.occs(E.next)].filter(o => !E.isPaid(o)).slice(0, 3).map(row).join('') || '<p class="dim" style="padding:12px 0">No tenés pagos pendientes hasta el próximo salario.</p>';
   const from = [[E.c.bal && E.c.bal.date >= r.p.start ? 'Saldo corregido' : r.carry < 0 ? 'Faltante de antes' : 'Venía de antes', r.carry], ['Salario', r.sal], ['Ingresos extra', r.extra]].filter(x => Math.round(x[1]));
-  const parts = [['Gastos fijos', r.fix - r.debt, 'fijo'], ['Deudas', r.debt, 'deuda'], ['Gastos del día a día', r.spend, 'dia'], ['Ahorro, metas y anuales', r.save + r.res, 'aparte'], ['Libre', Math.max(0, r.free), 'libre']].filter(x => Math.round(x[1]) > 0);
+  const parts = [['Gastos fijos', r.fix - r.debt, 'fijo'], ['Deudas', r.debt, 'deuda'], ['Gastos del día a día', r.spend + r.trips, 'dia'], ['Ahorro, metas y anuales', r.save + r.res, 'aparte'], ['Libre', Math.max(0, r.free), 'libre']].filter(x => Math.round(x[1]) > 0);
   const total = parts.reduce((t, x) => t + x[1], 0);
   $('splitBar').hidden = !total;
   $('splitBar').innerHTML = parts.map(([, v, k]) => `<i class="k-${k}" style="flex-grow:${v / total}"></i>`).join('');
@@ -127,10 +128,10 @@ function renderInicio() {
 function renderAhead() {
   const n = E.nextPay(), short = Math.round(n.free) < 0, open = $('ahead').querySelector('details')?.open;
   const later = E.project(3).slice(2), low = later.find(x => Math.round(x.free) < 0), owed = E.owedToMe.reduce((t, m) => t + m.amount, 0);
-  const parts = [[n.carry < 0 ? 'Te falta de esta quincena' : 'Te sobra de esta quincena', n.carry], ['Salario', n.sal], ['Pagos', -n.pays], ['Comida y gastos diarios', -n.food], ['Ahorro y otros', n.other]].filter(x => Math.round(x[1]));
+  const parts = [[n.carry < 0 ? 'Te falta de esta quincena' : 'Te sobra de esta quincena', n.carry], ['Salario', n.sal], ['Pagos', -n.pays], ['Gastos por día fijo', -n.trips], ['Comida y gastos diarios', -n.food], ['Ahorro y otros', n.other]].filter(x => Math.round(x[1]));
   $('nextT').textContent = `Con el salario del ${fd(n.p.start)}`;
   $('ahead').innerHTML = `<p>${short ? 'Te van a faltar' : 'Te van a quedar'}</p><p class="next ${short ? 'warn' : ''}">${money(Math.abs(n.free))}</p>
-<p class="dim">${short ? `No alcanza hasta el ${fd(n.p.end)}.` : E.daily ? `Libres hasta el ${fd(n.p.end)}, ya contando ${money(E.daily.value)} por día.` : `Son ${money(n.free / n.days)} por día para comida, transporte y todo lo demás, hasta el ${fd(n.p.end)}.`}</p>
+<p class="dim">${short ? `No alcanza hasta el ${fd(n.p.end)}.` : E.daily ? `Libres hasta el ${fd(n.p.end)}, ya contando ${money(E.daily.value)} por día.` : `Son ${money(n.free / n.days)} por día para comida${n.trips ? '' : ', transporte'} y todo lo demás, hasta el ${fd(n.p.end)}.`}</p>
 <div class="sums">${parts.map(([k, v]) => `<div class="row"><span>${k}</span><span class="n">${v > 0 ? '+' : ''}${money(v)}</span></div>`).join('')}</div>`
     + (E.daily ? '' : '<a class="link" href="#alcanza">Poner mi gasto diario</a>')
     + (owed ? `<p class="dim">No incluye ${money(owed)} que te deben.</p>` : '')
@@ -138,8 +139,11 @@ function renderAhead() {
 }
 
 // Gastos comunes que todavía no están anotados: nombre, frecuencia y mes si es anual
-const COMMON = [['Luz', 'mensual'], ['Agua', 'mensual'], ['Internet', 'mensual'], ['Teléfono', 'mensual'], ['Alquiler', 'mensual'], ['Streaming', 'mensual'], ['Gimnasio', 'mensual'], ['Seguro', 'mensual'], ['Marchamo', 'anual', 11], ['Regalos de Navidad', 'anual', 11], ['Útiles escolares', 'anual', 0], ['Cita médica', 'anual', 0]];
-const freqText = f => f.freq === 'unico' ? `Una sola vez, ${fd(f.date)}` : f.freq === 'quincenal' ? 'En cada salario' : f.freq === 'anual' ? `Cada ${f.day} de ${MES[f.month]}` : `Día ${f.day} de cada mes`;
+const COMMON = [['Luz', 'mensual'], ['Agua', 'mensual'], ['Internet', 'mensual'], ['Teléfono', 'mensual'], ['Alquiler', 'mensual'], ['Transporte', 'semanal'], ['Streaming', 'mensual'], ['Gimnasio', 'mensual'], ['Seguro', 'mensual'], ['Marchamo', 'anual', 11], ['Regalos de Navidad', 'anual', 11], ['Útiles escolares', 'anual', 0], ['Cita médica', 'anual', 0]];
+const WEEK = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'], ORDER = [1, 2, 3, 4, 5, 6, 0];
+const cap = s => s.replace(/^./, x => x.toUpperCase());
+const daysText = days => { const n = ORDER.filter(d => days.includes(d)).map(d => WEEK[d]); return cap(n.length > 1 ? `${n.slice(0, -1).join(', ')} y ${n.at(-1)}` : n[0]); };
+const freqText = f => f.freq === 'semanal' ? `${daysText(f.days)}, por día` : f.freq === 'unico' ? `Una sola vez, ${fd(f.date)}` : f.freq === 'quincenal' ? 'En cada salario' : f.freq === 'anual' ? `Cada ${f.day} de ${MES[f.month]}` : `Día ${f.day} de cada mes`;
 function renderPagos() {
   const block = (t, occs) => `<h2>${t}</h2><div class="panel">${occs.map(row).join('') || '<p class="dim" style="padding:12px 0">No hay pagos en esta quincena.</p>'}</div>`;
   $('due').innerHTML = block('Con el salario actual', E.now.occs) + block(`Con el salario del ${fd(E.next.start)}`, E.occs(E.next))
@@ -172,14 +176,20 @@ function fillCfg() {
 
 // ---------- Gastos fijos ----------
 MES.forEach((m, i) => $('fMon').add(new Option(m, i)));
+$('fDays').innerHTML = ORDER.map(d => `<label class="check"><input type="checkbox" value="${d}" aria-label="${cap(WEEK[d])}">${cap(WEEK[d].slice(0, 3))}</label>`).join('');
+const pickedDays = () => [...$('fDays').querySelectorAll(':checked')].map(x => +x.value);
+$('fDays').onchange = () => ($('fDaysErr').hidden = true);
 const fSync = () => {
-  const q = $('fFreq').value;
-  $('fDayL').hidden = q === 'quincenal' || q === 'unico';
+  const q = $('fFreq').value, week = q === 'semanal';
+  $('fDaysL').hidden = $('fCatL').hidden = !week;
+  $('fAmtT').textContent = week ? 'Monto por día' : 'Monto';
+  $('fHint').textContent = week ? 'La app aparta ese monto para cada día que falte. Si gastás menos o no vas, lo que sobre queda libre.' : 'El cambio vale para este pago y los siguientes. Los que ya marcaste como pagados no cambian.';
+  $('fDayL').hidden = week || q === 'quincenal' || q === 'unico';
   $('fDateL').hidden = q !== 'unico';
   $('fSpan').hidden = q === 'unico' || q === 'anual';
   $('fMonL').hidden = q !== 'anual';
   $('fDebtL').hidden = q !== 'unico' || !E?.debts.length;
-  $('fHint').hidden = !editF || q === 'unico';
+  $('fHint').hidden = !week && (!editF || q === 'unico');
   $('fConv').hidden = !editF || (q !== 'mensual' && q !== 'quincenal');
 };
 $('fFreq').onchange = fSync;
@@ -191,7 +201,12 @@ function openFix(id, pre) {
   $('fName').value = f.name; $('fAmt').value = fmtIn(done ? done.amount : f.amount); $('fCur').value = done ? 'CRC' : f.cur; $('fFreq').value = f.freq; $('fDay').value = f.day || '';
   $('fMon').value = f.month ?? 0; $('fDate').value = f.date || ''; $('fFrom').value = f.from || ''; $('fTo').value = f.to || '';
   document.querySelectorAll('#fixForm [aria-invalid]').forEach(clearBad);
-  $('fCal').innerHTML = id ? calLinks(f) : '';
+  $('fCal').innerHTML = id && f.freq !== 'semanal' ? calLinks(f) : '';
+  const cat = f.freq === 'semanal' && f.cat || 'Transporte', names = catNames();
+  $('fCat').replaceChildren(...(names.includes(cat) ? names : [...names, cat]).map(n => new Option(n, n)));
+  $('fCat').value = cat;
+  $('fDaysErr').hidden = true;
+  for (const x of $('fDays').querySelectorAll('input')) x.checked = !!f.days?.includes(+x.value);
   $('fBuy').innerHTML = id && f.freq === 'unico' && !f.debt ? (f.cat ? [f.cat] : own().filter(k => k.who).map(k => k.name)).map(n => `<button type="button" class="link" data-act="toBuy" data-id="${esc(id)}" data-cat="${esc(n)}">${f.cat ? 'Ver como compra de' : 'Pasar al historial de'} ${esc(n)}</button>`).join('') : '';
   $('fDel').hidden = !id; $('fDebt').value = S.debts[f.debt] ? f.debt : '';
   fSync();
@@ -204,10 +219,13 @@ $('fixForm').onsubmit = e => {
   if (!amount) return bad('fAmt', 'Escribí un monto mayor que cero');
   if (freq === 'unico' && !$('fDate').value) return bad('fDate', 'Elegí la fecha del pago');
   if ((freq === 'mensual' || freq === 'anual') && (day < 1 || day > 31 || day % 1)) return bad('fDay', 'Escribí un día entre 1 y 31');
+  if (freq === 'semanal' && !pickedDays().length) { $('fDaysErr').hidden = false; return $('fDays').querySelector('input').focus(); }
   if (from && to && from > to) return bad('fTo', 'Debe ir después de la inicial');
   const id = editF || uid();
   commit(s => {
-    s.fixed[id] = { ...s.fixed[id], name: $('fName').value.trim(), amount, cur: $('fCur').value, freq, day: day || 1, month: +$('fMon').value, date: $('fDate').value, from, to, debt: freq === 'unico' ? $('fDebt').value : '', created: s.fixed[id]?.created || today() };
+    const { days, ...old } = s.fixed[id] || {};
+    if (days) delete old.cat;
+    s.fixed[id] = { ...old, ...(freq === 'semanal' ? { days: pickedDays(), cat: $('fCat').value } : {}), name: $('fName').value.trim(), amount, cur: $('fCur').value, freq, day: day || 1, month: +$('fMon').value, date: $('fDate').value, from, to, debt: freq === 'unico' ? $('fDebt').value : '', created: old.created || today() };
     // Un pago único ya marcado se corrige también en lo pagado; los abonos a deudas se corrigen en Deudas
     const done = freq === 'unico' && s.paid[id + '_u'];
     if (done && !done.debt) Object.assign(done, { name: s.fixed[id].name, amount: E.crc(s.fixed[id]) });

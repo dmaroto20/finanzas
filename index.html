@@ -141,12 +141,14 @@
 
 <dialog id="dlg" aria-labelledby="fTitle"><h2 id="fTitle">Nuevo gasto fijo</h2><form id="fixForm">
   <label>Nombre<input id="fName" maxlength="40" autocomplete="off" placeholder="Internet"></label>
-  <div class="two"><label>Monto<input id="fAmt" inputmode="decimal" autocomplete="off"></label><label>Moneda<select id="fCur"><option value="CRC">Colones</option><option value="USD">Dólares</option></select></label></div>
-  <label>Se paga<select id="fFreq"><option value="mensual">Cada mes</option><option value="quincenal">En cada salario</option><option value="anual">Una vez al año</option><option value="unico">Una sola vez</option></select></label>
+  <div class="two"><label><span id="fAmtT">Monto</span><input id="fAmt" inputmode="decimal" autocomplete="off"></label><label>Moneda<select id="fCur"><option value="CRC">Colones</option><option value="USD">Dólares</option></select></label></div>
+  <label>Se paga<select id="fFreq"><option value="mensual">Cada mes</option><option value="quincenal">En cada salario</option><option value="anual">Una vez al año</option><option value="semanal">Ciertos días de la semana</option><option value="unico">Una sola vez</option></select></label>
+  <fieldset id="fDaysL"><legend>¿Qué días?</legend><div class="days" id="fDays"></div><p class="err" id="fDaysErr" hidden>Elegí al menos un día</p></fieldset>
+  <label id="fCatL">Cuando lo gastás, lo anotás en<select id="fCat"></select></label>
   <label id="fDateL">Fecha<input id="fDate" type="date"></label>
   <div class="two"><label id="fDayL">Día<input id="fDay" inputmode="numeric" placeholder="1 a 31"></label><label id="fMonL">Mes<select id="fMon"></select></label></div>
   <div class="two" id="fSpan"><label>Desde (opcional)<input id="fFrom" type="date"></label><label>Hasta (opcional)<input id="fTo" type="date"></label></div>
-  <p class="dim" id="fHint">El cambio vale para este pago y los siguientes. Los que ya marcaste como pagados no cambian.</p>
+  <p class="dim" id="fHint"></p>
   <label id="fDebtL">¿Abona a una deuda?<select id="fDebt"></select></label>
   <button class="btn">Guardar</button>
   <button type="button" class="btn sec" id="fConv" data-act="toDebt">Convertir en deuda</button>
@@ -213,7 +215,7 @@
   <div class="two"><button type="button" class="btn sec danger" id="iDel" data-act="delInc">Eliminar</button><button type="button" class="btn sec" data-act="close">Cancelar</button></div>
 </form></dialog>
 <dialog id="shareDlg" aria-labelledby="pTitle"><h2 id="pTitle"></h2><form id="shareForm">
-  <label id="pDayL">¿Cuánto gastás por día?<input id="pDay" inputmode="decimal" autocomplete="off" placeholder="Comida, transporte…"><span class="dim">Sin ese dato, cualquier sugerencia sería demasiado optimista.</span></label>
+  <label id="pDayL">¿Cuánto gastás por día?<input id="pDay" inputmode="decimal" autocomplete="off" placeholder="Comida y otros"><span class="dim">Sin ese dato, cualquier sugerencia sería demasiado optimista.</span></label>
   <p id="pKeep"></p>
   <div class="stack" id="pRows" style="margin:0"></div>
   <div id="pOut" aria-live="polite"></div>

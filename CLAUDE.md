@@ -62,6 +62,7 @@ Colecciones en `COLS` (`js/calc.js`). Una colección o campo nuevo exige regla e
 - **Revisión de quincena:** tarjeta en Inicio que aparece sola y se puede saltar; nunca es obligatoria. El saldo real manda: lo que falta sin explicar queda como gasto en Otros, "Sin anotar", salvo la primera vez. En los primeros 5 días, lo olvidado se fecha en la quincena anterior.
 - **Límites:** avisan antes de guardar y piden un segundo toque, no bloquean. Cuentan por fecha de compra aunque se deba; pagar no vuelve a contar. Una compra sin fecha no cuenta.
 - **Reparto de un ingreso extra:** primero lo que falta en las próximas quincenas, después deudas sin fecha, después la mitad del resto a una meta. Todo se puede cambiar.
+- **Gasto por día de la semana** (`freq: 'semanal'`, `days` 0 a 6, `cat`): estimado, no se marca como pagado. Se resta por cada día que falta; lo anotado ese día en su categoría lo reemplaza y, si el día pasa sin gastar, queda libre solo. No entra en el gasto diario promedio.
 - Cada pago se edita desde su fila (nombre y monto). Lo ya marcado como pagado solo cambia si es un pago único.
 - Sin gasto diario escrito, la app no afirma que alcanza ni recomienda montos: sería demasiado optimista.
 - Inicio muestra primero el resumen de la quincena; Anotar es un botón fijo que abre una hoja (gasto, fiado o ingreso extra). Antes el campo de monto iba arriba; la persona pidió cambiarlo.
@@ -76,6 +77,7 @@ Seguir `DESIGN.md` (billetes de colón): azul libre o acción, naranja deudas, r
 - Cuando la persona diga que la app ya le gusta: generar un APK con GitHub Actions. Ventaja real sobre la PWA: avisos de pago sin internet. La llave de firma va en los secretos de GitHub, nunca en el repositorio.
 
 ## Últimos cambios
+- **2026-12-24:** gastos fijos por día de la semana, como el transporte a la oficina.
 - **2026-12-24:** revisión de quincena, límites con aviso, reparto de ingresos extra y edición directa de cada pago.
 - **2026-12-24:** Inicio muestra cómo queda el próximo salario; se quitó el botón "Ya me depositaron".
 - **2026-12-24:** Inicio reordenado: resumen primero y botón fijo Anotar.

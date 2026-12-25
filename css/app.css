@@ -107,8 +107,9 @@ input,select{width:100%;min-height:50px;border:1px solid var(--line);border-radi
 input::placeholder{color:var(--dim);opacity:1}
 select{appearance:none;padding-right:36px;background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(-45deg,transparent 50%,var(--dim) 50%);background-size:6px 6px;background-position:right 20px center,right 14px center;background-repeat:no-repeat}
 [aria-invalid=true]{border:2px solid var(--rojo-t)}.err{color:var(--rojo-t);font-size:14px;font-weight:600}
+.days{display:grid;grid-template-columns:repeat(4,1fr);gap:0 8px}.days label.check{gap:8px}
 fieldset{border:0;margin:0;padding:0}legend{padding:0;margin-bottom:8px;font-weight:600}
-label.check span{flex:1}label.check{display:flex;gap:12px;align-items:center;min-height:48px}label.check input{width:24px;min-height:24px}
+label.check span{flex:1}label.check{display:flex;gap:12px;align-items:center;min-height:48px}label.check input{flex:none;width:24px;min-height:24px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
 .two:has(.err){align-items:start}.two:has(>[hidden])>*{grid-column:1/-1}
 .cal{display:flex;flex-wrap:wrap;gap:0 20px}.cal a{color:var(--azul-t);min-height:48px;display:inline-flex;align-items:center;font-weight:600;font-size:15px;text-underline-offset:4px;text-decoration-thickness:1px}

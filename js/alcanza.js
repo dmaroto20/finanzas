@@ -20,7 +20,7 @@ export function render() {
   const e = E();
   if (document.activeElement !== $('aDaily')) $('aDaily').value = e.daily && !e.daily.auto ? fmtIn(e.daily.value) : '';
   if (document.activeElement !== $('aCushion')) $('aCushion').value = e.c.cushion ? fmtIn(e.c.cushion) : '';
-  $('aDaily').placeholder = e.daily?.auto ? `Tu promedio: ${money(e.daily.value)}` : 'Comida, transporte…';
+  $('aDaily').placeholder = e.daily?.auto ? `Tu promedio: ${money(e.daily.value)}` : 'Comida y otros';
   $('aDate').min = e.today;
   draw();
 }

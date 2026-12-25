@@ -20,7 +20,7 @@ const RULES = {
   cfg: (v, id) => id === 'main' && day(v.d1) && day(v.d2) && v.d1 < v.d2 && isNum(v.rate) && v.rate > 0 && pos(v.save) && v.save <= 100 && optPos(v.cushion) && optPos(v.daily) && okBal(v.bal) && optDate(v.closed),
   sal: (v, id) => isDate(id) && pos(v.a) && pos(v.b),
   fixed: v => text(v.name) && pos(v.amount) && cur(v.cur) && isDate(v.created) && optDate(v.from) && optDate(v.to) && optText(v.debt) && optText(v.cat) && optText(v.who) && optText(v.note) && optDate(v.bought)
-    && (v.freq === 'unico' ? isDate(v.date) : v.freq === 'quincenal' || (v.freq === 'mensual' && day(v.day)) || (v.freq === 'anual' && day(v.day) && Number.isInteger(v.month) && v.month >= 0 && v.month <= 11)),
+    && (v.freq === 'unico' ? isDate(v.date) : v.freq === 'quincenal' || (v.freq === 'semanal' && Array.isArray(v.days) && v.days.length > 0 && v.days.every(n => Number.isInteger(n) && n >= 0 && n <= 6) && !!v.cat) || (v.freq === 'mensual' && day(v.day)) || (v.freq === 'anual' && day(v.day) && Number.isInteger(v.month) && v.month >= 0 && v.month <= 11)),
   paid: v => pos(v.amount) && isDate(v.date) && optDate(v.due) && optText(v.debt) && optText(v.meta) && optText(v.name) && (v.cap == null || isNum(v.cap)),
   moves: v => (v.kind === 'gasto' || v.kind === 'ingreso') && pos(v.amount) && isDate(v.date) && optText(v.note) && optText(v.cat) && optText(v.who) && (v.pending == null || typeof v.pending === 'boolean'),
   deps: (v, id) => isDate(id) && isDate(v.date),

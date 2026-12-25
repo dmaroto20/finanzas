@@ -565,3 +565,38 @@ test('reparto: en cientos de casos siempre suma el ingreso y no deja quincenas c
     if (r.keep < amount) assert.ok(Math.min(...engine(S, H).project(3).map(x => x.free)) >= S.cfg.main.cushion - 0.01);
   }
 });
+
+test('gasto por día de la semana: aparta lo que falta y libera lo que no se gastó', () => {
+  const S = base();
+  S.fixed.b = fixed({ name: 'Bus', amount: 2500, freq: 'semanal', days: [1, 4], cat: 'Transporte' });
+  const free = d => engine(S, d).now.free, spend = (date, amount, cat = 'Transporte') => (S.moves[date + cat] = { kind: 'gasto', cat, amount, date, at: 5 });
+  // Del jueves 24 al domingo 27 solo queda el jueves; no aparece como pago ni queda vencido
+  assert.equal(free('2026-12-24'), 397500);
+  assert.equal(engine(S, '2026-12-24').now.occs.length, 0);
+  spend('2026-12-24', 1000, 'Comida');
+  assert.equal(free('2026-12-24'), 396500);
+  spend('2026-12-24', 1000); // gastó menos: el resto sigue apartado solo hasta que termine el día
+  assert.equal(free('2026-12-24'), 396500);
+  assert.equal(free('2026-12-25'), 398000);
+  spend('2026-12-24', 4000); // gastó más: cuenta lo real, no los dos
+  assert.equal(free('2026-12-24'), 395000);
+  delete S.moves['2026-12-24Transporte'];
+  assert.equal(free('2026-12-25'), 399000); // no fue: queda libre solo
+  // Del 28 de diciembre al 14 de enero hay 3 lunes y 3 jueves
+  const e = engine(S, '2026-12-25'), n = e.nextPay();
+  assert.equal(n.trips, 15000);
+  assert.equal(n.free, 399000 + 400000 - 15000);
+  assert.ok(Math.abs(n.other) < 0.01);
+  assert.equal(engine(S, '2026-12-28').now.carry, 399000);
+  // Con fecha final, después ya no cuenta
+  S.fixed.b.to = '2026-12-31';
+  assert.equal(engine(S, '2026-12-25').nextPay().trips, 5000);
+});
+
+test('gasto por día de la semana: no se repite en el gasto diario promedio', () => {
+  const S = base();
+  for (let d = '2026-12-16'; d < '2027-02-01'; d = add(d, 1)) { S.moves['c' + d] = { kind: 'gasto', cat: 'Comida', amount: 1000, date: d, at: 5 }; S.moves['t' + d] = { kind: 'gasto', cat: 'Transporte', amount: 700, date: d, at: 5 }; }
+  near(engine(S, '2027-02-01').daily.value, 1700);
+  S.fixed.b = fixed({ freq: 'semanal', days: [1, 4], cat: 'Transporte' });
+  near(engine(S, '2027-02-01').daily.value, 1000);
+});

@@ -104,6 +104,7 @@ export function engine(S, hoy) {
   const inSpan = (f, d) => (!f.from || d >= f.from) && (!f.to || d <= f.to);
   // La clave usa el mes, no el día: cambiar el día no borra que ya se pagó
   function occFixed(f, p) {
+    if (f.freq === 'semanal') return []; // no se marca como pagado: ver routine
     const o = [], push = (date, key) => {
       if (date < p.start || date >= p.end) return;
       if (f.freq !== 'unico' && date < f.created && !S.paid[key]) return;
@@ -324,6 +325,20 @@ export function engine(S, hoy) {
   }
   const fundTotal = sum(Object.values(funds), x => x);
 
+  // ---------- Gastos por día de la semana ----------
+  // Se aparta lo de los días que faltan. Lo anotado ese día en la misma categoría lo reemplaza;
+  // si el día pasa sin gastar, deja de restarse solo.
+  const weekly = fixed.filter(f => f.freq === 'semanal');
+  function routine(p) {
+    let total = 0;
+    if (weekly.length) for (let d = p.start > hoy ? p.start : hoy; d < p.end; d = add(d, 1)) {
+      const need = new Map(), w = D(d).getDay();
+      for (const f of weekly) if (f.days.includes(w) && inSpan(f, d)) need.set(f.cat, (need.get(f.cat) || 0) + crc(f));
+      for (const [cat, n] of need) total += Math.max(0, n - sum(moves.filter(m => m.date === d && m.kind !== 'ingreso' && m.cat === cat), m => m.amount));
+    }
+    return total;
+  }
+
   const now = (() => {
     const p = cur, here = occs(p), pend = [...late, ...here.filter(o => !isPaid(o))];
     const left = { ...funds };
@@ -335,7 +350,7 @@ export function engine(S, hoy) {
     };
     const pending = sum(pend, net);
     const mv = moves.filter(m => m.date >= p.start && m.date < p.end), future = sum(mv.filter(m => m.date > hoy), sign);
-    const free = cash - saved - fundTotal - goalTotal - pending + future;
+    const trips = routine(p), free = cash - saved - fundTotal - goalTotal - pending + future - trips;
     // Desglose de esta quincena; "antes" es lo que venía de la anterior o del saldo corregido
     const inside = r => r.date >= p.start && counts(r), live = mv.filter(m => m.date > hoy || counts(m));
     const sal = salCounts(p) ? salary(p) : 0;
@@ -354,14 +369,15 @@ export function engine(S, hoy) {
     const into = salary(p) + sum(moves.filter(m => m.kind === 'ingreso' && inNow(m)), m => m.amount);
     const out = sum(moves.filter(m => m.kind !== 'ingreso' && inNow(m)), m => m.amount) + sum(Object.values(S.paid).filter(v => !v.meta && inNow(v)), v => v.amount) + sum(Object.values(S.dpay).filter(inNow), v => v.amount);
     const save = sal * c.save / 100, res = sum(Object.values(contribNow), x => x) + goal;
-    return { p, free, into, out, pending, sal, extra, spend, fix, debt, save, res, carry: free - (sal + extra - spend - fix - save - res), occs: [...late, ...here], mv, reserveLeft: left };
+    return { p, free, trips, into, out, pending, sal, extra, spend, fix, debt, save, res, carry: free + trips - (sal + extra - spend - fix - save - res), occs: [...late, ...here], mv, reserveLeft: left };
   })();
 
   // ---------- Gasto diario ----------
   // Escrito a mano, o promedio de hasta 3 quincenas completas (mínimo 2)
   const daily = (() => {
     if (c.daily !== '' && c.daily != null) return { value: +c.daily, auto: false };
-    const g = moves.filter(m => m.kind !== 'ingreso').sort(byDate);
+    // Lo que ya se aparta por día de la semana no entra otra vez en el promedio
+    const g = moves.filter(m => m.kind !== 'ingreso' && !weekly.some(f => f.cat === m.cat)).sort(byDate);
     if (!g.length) return null;
     const full = P.slice(0, i0).filter(p => p.start > g[0].date).slice(-3);
     if (full.length < 2) return null;
@@ -386,7 +402,7 @@ export function engine(S, hoy) {
         free -= o.amount - cover;
       }
       free += sum(moves.filter(m => m.date >= p.start && m.date < p.end), sign);
-      free -= day * diff(p.start, p.end) + cost(p);
+      free -= day * diff(p.start, p.end) + cost(p) + routine(p);
       out.push({ p, free });
     }
     return out;
@@ -395,8 +411,8 @@ export function engine(S, hoy) {
   // Cómo queda la próxima quincena, con un desglose que siempre suma el resultado
   function nextPay() {
     const [a, b] = project(1), days = diff(b.p.start, b.p.end), sal = salary(b.p);
-    const pays = sum(occs(b.p).filter(o => !isPaid(o)), o => o.amount), food = (daily?.value || 0) * days;
-    return { p: b.p, free: b.free, days, carry: a.free, sal, pays, food, other: b.free - (a.free + sal - pays - food) };
+    const pays = sum(occs(b.p).filter(o => !isPaid(o)), o => o.amount), food = (daily?.value || 0) * days, trips = routine(b.p);
+    return { p: b.p, free: b.free, days, carry: a.free, sal, pays, food, trips, other: b.free - (a.free + sal - pays - food - trips) };
   }
 
   // Cuotas de una compra: la primera en su fecha y las demás cada mes
