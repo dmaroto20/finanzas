@@ -288,3 +288,64 @@ test('fiado: anotar hoy una compra vieja no la deja vencida', () => {
   assert.equal(e.late.length, 0);
   assert.equal(e.plans.get('t').rows[0].date, '2026-12-28');
 });
+
+test('metas: apartar baja lo libre pero no el saldo; comprar libera lo apartado', () => {
+  const mk = () => {
+    const S = emptyState();
+    S.cfg.main = { d1: 15, d2: 28, rate: 500, save: 0 };
+    S.sal['2026-12-15'] = { a: 100000, b: 100000 };
+    S.metas.g = { name: 'Compu', price: 70000, each: 30000, created: '2026-12-24' };
+    return S;
+  };
+  const S = mk();
+  let e = engine(S, '2026-12-24');
+  assert.equal(e.now.free, 100000);
+  assert.deepEqual(e.goalRows.get('g').map(r => [r.date, r.amount]), [['2026-12-28', 30000], ['2027-01-15', 30000], ['2027-01-28', 10000]]);
+  assert.deepEqual(e.project(3).map(r => r.free), [100000, 170000, 240000, 330000]);
+  assert.equal(e.paydays('2026-12-28', '2027-01-28'), 3);
+  // Apartar hoy a mano
+  S.aho.a = { meta: 'g', amount: 5000, date: '2026-12-24', at: 5 };
+  e = engine(S, '2026-12-24');
+  assert.equal(e.now.free, 95000);
+  assert.equal(e.cash, 100000);
+  assert.equal(Math.round(e.now.carry), 0);
+  // En el salario siguiente: pendiente y marcado dejan lo mismo libre
+  e = engine(S, '2026-12-29');
+  const o = e.now.occs.find(x => x.g), free = e.now.free;
+  assert.equal(free, 165000);
+  assert.equal(e.status(o), '');
+  S.paid[o.key] = e.payRec(o, 20);
+  e = engine(S, '2026-12-29');
+  assert.equal(e.now.free, free);
+  assert.equal(e.cash, 200000);
+  assert.equal(e.goalSaved(e.goals[0]), 35000);
+  // Corregir el saldo no borra lo apartado
+  const T = structuredClone(S);
+  T.cfg.main.bal = e.setBalance(150000, 0, 30);
+  assert.equal(engine(T, '2026-12-29').now.free, 115000);
+  // No apartar en una quincena no la deja vencida ni inventa ahorro
+  const U = mk();
+  e = engine(U, '2027-01-20');
+  assert.equal(e.late.length, 0);
+  assert.equal(e.goalSaved(e.goals[0]), 0);
+  // Comprada: sale el precio y lo demás queda libre
+  S.metas.g.done = '2026-12-29';
+  S.moves.m = { kind: 'gasto', amount: 70000, cat: 'Otros', note: 'Compu', date: '2026-12-29', at: 40, once: true };
+  e = engine(S, '2026-12-29');
+  assert.equal(e.now.free, 130000);
+  assert.equal(e.goalTotal, 0);
+  assert.equal(e.goalRows.get('g').length, 0);
+});
+
+test('metas: cientos de casos, el plan suma justo lo que falta y sigue los salarios', () => {
+  for (let i = 1; i <= 200; i++) {
+    const S = emptyState(), price = 1000 * i + 7, each = 500 + (i * 137) % 40000, hoy = add('2026-01-01', i * 3);
+    S.sal['2025-12-15'] = { a: 1, b: 1 };
+    S.metas.g = { name: 'x', price, each, created: hoy };
+    const e = engine(S, hoy), r = e.goalRows.get('g');
+    assert.ok(Math.abs(r.reduce((t, x) => t + x.amount, 0) - price) < 0.01, hoy);
+    assert.equal(r.length, Math.ceil(price / each));
+    assert.ok(r.every((x, j) => x.date >= hoy && (!j || x.date > r[j - 1].date)));
+    assert.equal(new Set(r.map(x => x.key)).size, r.length);
+  }
+});

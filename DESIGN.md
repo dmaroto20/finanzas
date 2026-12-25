@@ -22,4 +22,4 @@ Todo lo demás es neutro. Los valores exactos están al inicio de `css/app.css`.
 - **Movimiento**: solo el monto libre se mueve, al cambiar.
 
 ## Inicio
-Primero el monto y las categorías; tocar una categoría guarda. Después el billete con lo que queda libre, los próximos pagos y el reparto de la quincena.
+Primero el monto y las categorías; tocar una categoría guarda. Después el billete con lo que queda libre, el aviso de las próximas quincenas, los próximos pagos y el reparto de la quincena.

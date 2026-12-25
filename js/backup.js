@@ -21,16 +21,18 @@ const RULES = {
   sal: (v, id) => isDate(id) && pos(v.a) && pos(v.b),
   fixed: v => text(v.name) && pos(v.amount) && cur(v.cur) && isDate(v.created) && optDate(v.from) && optDate(v.to) && optText(v.debt)
     && (v.freq === 'unico' ? isDate(v.date) : v.freq === 'quincenal' || (v.freq === 'mensual' && day(v.day)) || (v.freq === 'anual' && day(v.day) && Number.isInteger(v.month) && v.month >= 0 && v.month <= 11)),
-  paid: v => pos(v.amount) && isDate(v.date) && optDate(v.due) && optText(v.debt) && optText(v.name) && (v.cap == null || isNum(v.cap)),
+  paid: v => pos(v.amount) && isDate(v.date) && optDate(v.due) && optText(v.debt) && optText(v.meta) && optText(v.name) && (v.cap == null || isNum(v.cap)),
   moves: v => (v.kind === 'gasto' || v.kind === 'ingreso') && pos(v.amount) && isDate(v.date) && optText(v.note) && optText(v.cat) && optText(v.who),
   deps: (v, id) => isDate(id) && isDate(v.date),
   debts: v => text(v.name) && (v.kind === 'prestamo' || v.kind === 'persona' || (v.kind === 'fiado' && typeof v.auto === 'boolean')) && pos(v.orig) && pos(v.bal) && pos(v.rate) && pos(v.cuota) && pos(v.ins) && cur(v.cur)
     && (v.freq === 'quincenal' || (v.freq === 'mensual' && day(v.day))) && isDate(v.created) && optDate(v.from),
   dpay: v => text(v.debt) && pos(v.amount) && pos(v.cap) && isDate(v.date),
   fia: v => text(v.debt) && pos(v.amount) && isDate(v.date) && optText(v.note),
+  metas: v => text(v.name) && pos(v.price) && v.price > 0 && pos(v.each) && isDate(v.created) && optDate(v.done),
+  aho: v => text(v.meta) && isNum(v.amount) && isDate(v.date),
   cats: v => text(v.name) && !!v.name.trim() && typeof v.who === 'boolean' && (v.people == null || (Array.isArray(v.people) && v.people.every(text))),
 };
-const NAMES = { cfg: 'ajustes', sal: 'salarios', fixed: 'gastos fijos', paid: 'pagos', moves: 'movimientos', deps: 'depósitos', debts: 'deudas', dpay: 'abonos', cats: 'categorías', fia: 'compras fiadas' };
+const NAMES = { cfg: 'ajustes', sal: 'salarios', fixed: 'gastos fijos', paid: 'pagos', moves: 'movimientos', deps: 'depósitos', debts: 'deudas', dpay: 'abonos', cats: 'categorías', fia: 'compras fiadas', metas: 'metas', aho: 'ahorros' };
 
 // La versión 1 marcaba los pagos con la fecha exacta; ahora se usa el mes
 function upgradePaid(data) {

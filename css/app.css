@@ -87,6 +87,9 @@ button,a,summary{-webkit-tap-highlight-color:transparent;touch-action:manipulati
 details{margin-top:4px}summary{min-height:48px;display:flex;align-items:center;color:var(--azul-t);font-weight:600}
 summary::before{content:"";width:8px;height:8px;margin:0 12px 0 4px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg)}details[open]>summary::before{transform:rotate(45deg)}
 
+.bar.meta i{background:var(--azul-t)}
+.gear{position:absolute;right:max(12px,calc(50% - 312px));top:calc(env(safe-area-inset-top) + 8px);width:48px;height:48px;display:grid;place-items:center;color:var(--ink);border-radius:var(--r)}.gear:active{background:var(--rule)}.gear svg{width:26px}
+
 /* Formularios */
 form{display:grid;gap:16px;margin-top:16px}
 label{display:grid;gap:6px;font-weight:600;font-size:15px;align-content:start}

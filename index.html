@@ -24,6 +24,7 @@
     <div class="stack"><a class="btn wide" href="#ajustes" id="goCfg">Poner mi salario</a><button class="btn sec wide" data-act="import">Importar respaldo</button></div>
   </section>
   <section id="home" hidden>
+    <a class="gear" href="#ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></a>
     <form id="quick">
       <label id="qAmtL">Anotar un gasto<span class="money"><input id="qAmt" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0"></span></label>
       <div class="cats" id="cats" role="group" aria-label="Guardar en la categoría"></div>
@@ -31,6 +32,7 @@
       <div class="acts" id="quickLinks"></div>
     </form>
     <div class="bill" id="freeBill"><h1 id="freeLabel">Te queda libre</h1><p class="big" id="free"></p><p id="daily"></p><button class="btn" id="dep" data-act="deposit" hidden>Ya me depositaron</button></div>
+    <h2>Lo que viene</h2><div class="panel" id="ahead"></div>
     <h2>Pagos hasta tu próximo salario</h2><div class="panel" id="line"></div>
     <h2>A dónde va esta quincena</h2><div class="panel pad"><div class="split" id="splitBar" aria-hidden="true"></div><div class="parts" id="split"></div></div>
     <h2>Movimientos de esta quincena</h2><div class="panel" id="moves"></div>
@@ -41,6 +43,12 @@
   <h1>Pagos</h1><div id="due"></div>
   <div class="head" style="margin-top:32px"><h2>Tus gastos fijos</h2><button class="btn" data-act="newFix">Nuevo gasto fijo</button></div>
   <div class="panel" id="fixed" style="margin-top:12px"></div>
+  <div id="forgot"></div>
+</section></div>
+
+<div id="metas" class="view" hidden><section>
+  <div class="head"><h1>Metas</h1><button class="btn" data-act="newGoal">Nueva meta</button></div>
+  <div id="goalTotal"></div><div id="goals"></div>
 </section></div>
 
 <div id="agregar" class="view" hidden><section>
@@ -98,7 +106,7 @@
   <div id="balance"><h2>Corregir saldo</h2>
     <p>Según la app, tenés <b id="balNow"></b> en la cuenta.<span id="balApart"></span></p>
     <form id="balForm">
-      <div class="two"><label>Saldo real de hoy<input id="bAmt" inputmode="text" autocomplete="off" placeholder="0"></label><label>De eso, apartado<input id="bApart" inputmode="decimal" autocomplete="off" placeholder="0"></label></div>
+      <div class="two"><label>Saldo real de hoy<input id="bAmt" inputmode="text" autocomplete="off" placeholder="0"></label><label>Apartado, sin metas<input id="bApart" inputmode="decimal" autocomplete="off" placeholder="0"></label></div>
       <label class="check" id="bInL"><input type="checkbox" id="bIn" checked>Ya incluye el salario de hoy</label>
       <button class="btn sec wide">Corregir saldo</button>
     </form>
@@ -174,6 +182,21 @@
   <button class="btn">Guardar</button>
   <div class="two"><button type="button" class="btn sec danger" id="gDel" data-act="delFia">Eliminar</button><button type="button" class="btn sec" data-act="close">Cancelar</button></div>
 </form></dialog>
+<dialog id="goalDlg" aria-labelledby="tTitle"><h2 id="tTitle"></h2><form id="goalForm">
+  <label>¿Qué querés comprar?<input id="tName" maxlength="40" autocomplete="off" placeholder="Computadora"></label>
+  <div class="two"><label>¿Cuánto vale?<input id="tPrice" inputmode="decimal" autocomplete="off"></label><label>Moneda<select id="tCur"><option value="CRC">Colones</option><option value="USD">Dólares</option></select></label></div>
+  <label id="tHaveL">Ya tengo apartado (opcional)<input id="tHave" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+  <div class="two"><label>Apartar por salario<input id="tEach" inputmode="decimal" autocomplete="off" placeholder="0"></label><label>O para esta fecha<input id="tDate" type="date"></label></div>
+  <div id="tOut" class="stack" style="margin:0" aria-live="polite"></div>
+  <button class="btn">Guardar</button>
+  <div class="two"><button type="button" class="btn sec danger" id="tDel" data-act="delGoal">Eliminar</button><button type="button" class="btn sec" data-act="close">Cancelar</button></div>
+</form></dialog>
+
+<dialog id="moveDlg" aria-labelledby="xTitle"><h2 id="xTitle"></h2><form id="moveForm">
+  <label>Monto<input id="xAmt" inputmode="decimal" autocomplete="off"></label>
+  <div id="xOut" aria-live="polite"></div>
+  <button class="btn" id="xDo"></button><button type="button" class="btn sec" data-act="close">Cancelar</button>
+</form></dialog>
 <datalist id="whoList"></datalist>
 
 <dialog id="imp" aria-labelledby="impT"><h2 id="impT">¿Reemplazar tus datos?</h2>
@@ -187,8 +210,8 @@
 <a href="#inicio" data-nav><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>Inicio</a>
 <a href="#pagos" data-nav><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>Pagos</a>
 <a href="#deudas" data-nav><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l6 6 3-3 7 8M20 12v5h-5"/></svg>Deudas</a>
-<a href="#alcanza" data-nav><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11h10.2L20 7H6"/><circle cx="9" cy="19" r="1.3"/><circle cx="16" cy="19" r="1.3"/></svg>¿Me alcanza?</a>
-<a href="#ajustes" data-nav><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Ajustes</a>
+<a href="#metas" data-nav><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 5h12l-3 4 3 4H6"/></svg>Metas</a>
+<a href="#alcanza" data-nav><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11h10.2L20 7H6"/><circle cx="9" cy="19" r="1.3"/><circle cx="16" cy="19" r="1.3"/></svg>¿Alcanza?</a>
 </div></nav>
 <div id="toast" role="status" hidden><span id="tText"></span><button class="link" id="tUndo" data-act="toast"></button></div>
 </body>

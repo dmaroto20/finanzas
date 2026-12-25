@@ -1,7 +1,7 @@
 // Motor de cálculo: fechas, saldos, deudas y proyecciones.
 // No toca la pantalla ni el almacenamiento, para poder probarlo solo.
 
-export const COLS = ['cfg', 'sal', 'fixed', 'paid', 'moves', 'deps', 'debts', 'dpay', 'cats', 'fia'];
+export const COLS = ['cfg', 'sal', 'fixed', 'paid', 'moves', 'deps', 'debts', 'dpay', 'cats', 'fia', 'metas', 'aho'];
 // Historial de una categoría: compras de la más nueva a la más vieja y resumen por persona
 export function history(moves, cat, hoy) {
   const list = Object.entries(moves).map(([id, m]) => ({ id, ...m })).filter(m => m.kind === 'gasto' && m.cat === cat)
@@ -219,16 +219,54 @@ export function engine(S, hoy) {
       .map(v => ({ d, id: d.id, name: d.name, date: v.due, key: v.id, amount: v.amount })),
   ];
 
+  // ---------- Metas de ahorro ----------
+  // Lo apartado sigue en la cuenta, pero no está libre. Una meta comprada ya no aparta nada.
+  const goals = list('metas');
+  const goalSaved = g => Math.max(0, sum(Object.values(S.paid).filter(v => v.meta === g.id), v => v.amount) + sum(list('aho').filter(v => v.meta === g.id), v => v.amount));
+  const goalTotal = sum(goals.filter(g => !g.done), goalSaved);
+  // Aportes pendientes: uno por salario desde esta quincena. Lo que no se apartó antes no queda vencido.
+  function goalPlan(g) {
+    const rows = [], t = D(hoy);
+    let left = g.price - goalSaved(g);
+    if (g.done || !(g.each > 0) || left <= EPS) return rows;
+    if (left / g.each > 480) return rows;
+    for (let i = -1; left > EPS && i < 260; i++) for (const k of [1, 2]) {
+      const p = payday(t.getFullYear(), t.getMonth() + i, k), key = `${g.id}_${p.nom.slice(0, 7)}-${k}`;
+      if (p.nom < cur.nom || p.start < g.created || S.paid[key] || left <= EPS) continue;
+      const amount = Math.min(g.each, left);
+      left -= amount;
+      rows.push({ g, id: g.id, name: g.name, date: p.start, key, amount });
+    }
+    return rows;
+  }
+  const goalRows = new Map(goals.map(g => [g.id, goalPlan(g)]));
+  const occGoal = (g, p) => g.done ? [] : [
+    ...goalRows.get(g.id).filter(x => x.date >= p.start && x.date < p.end),
+    ...Object.entries(S.paid).filter(([, v]) => v.meta === g.id && v.due >= p.start && v.due < p.end).map(([key, v]) => ({ g, id: g.id, name: g.name, date: v.due, key, amount: v.amount })),
+  ];
+  // Cuántos salarios hay desde uno dado hasta una fecha
+  function paydays(from, to) {
+    const t = D(from);
+    let n = 0;
+    for (let i = 0; i < 480; i++) for (const k of [1, 2]) {
+      const p = payday(t.getFullYear(), t.getMonth() + i, k);
+      if (p.start > to) return n;
+      if (p.nom >= from) n++;
+    }
+    return n;
+  }
+
   // ---------- Compromisos ----------
-  const occs = p => [...fixed.flatMap(f => occFixed(f, p)), ...debts.flatMap(d => occDebt(d, p))].sort(byDate);
+  const occs = p => [...fixed.flatMap(f => occFixed(f, p)), ...debts.flatMap(d => occDebt(d, p)), ...goals.flatMap(g => occGoal(g, p))].sort(byDate);
   const isPaid = o => !!S.paid[o.key];
   const val = o => S.paid[o.key]?.amount ?? o.amount;
   // Todo lo vencido sin pagar, sin importar cuántas quincenas lleve
-  const late = P.slice(0, i0).flatMap(occs).filter(o => !isPaid(o));
+  const late = P.slice(0, i0).flatMap(occs).filter(o => !isPaid(o) && !o.g);
   // Registro que se guarda al marcar un pago
   function payRec(o, now) {
     const r = { amount: o.amount, date: hoy, at: now, due: o.date, name: o.name };
-    if (o.d) Object.assign(r, { debt: o.d.id, cuota: true, cap: o.cap, int: o.int });
+    if (o.g) r.meta = o.g.id;
+    else if (o.d) Object.assign(r, { debt: o.d.id, cuota: true, cap: o.cap, int: o.int });
     else if (o.f.debt && S.debts[o.f.debt]) {
       const d = { ...S.debts[o.f.debt], id: o.f.debt };
       Object.assign(r, { debt: d.id, cap: Math.min(debtBal(d), toDebt(d, o.amount)) });
@@ -256,7 +294,7 @@ export function engine(S, hoy) {
   const passed = P.map((p, j) => ({ p, j })).filter(({ p }) => p.start <= hoy && salCounts(p));
   const cash = A.amount + sum(passed, ({ p }) => salary(p))
     + sum(moves.filter(m => m.date <= hoy && counts(m)), sign)
-    - sum(Object.values(S.paid).filter(counts), v => v.amount)
+    - sum(Object.values(S.paid).filter(v => !v.meta && counts(v)), v => v.amount)
     - sum(Object.values(S.dpay).filter(counts), v => v.amount);
   const saved = (A.saved || 0) + sum(passed, ({ p }) => salary(p) * c.save / 100);
   const funds = {}, contribNow = {};
@@ -285,19 +323,21 @@ export function engine(S, hoy) {
     };
     const pending = sum(pend, net);
     const mv = moves.filter(m => m.date >= p.start && m.date < p.end), future = sum(mv.filter(m => m.date > hoy), sign);
-    const free = cash - saved - fundTotal - pending + future;
+    const free = cash - saved - fundTotal - goalTotal - pending + future;
     // Desglose de esta quincena; "antes" es lo que venía de la anterior o del saldo corregido
     const inside = r => r.date >= p.start && counts(r), live = mv.filter(m => m.date > hoy || counts(m));
     const sal = salCounts(p) ? salary(p) : 0;
     const extra = sum(live.filter(m => m.kind === 'ingreso'), m => m.amount);
     const spend = sum(live.filter(m => m.kind !== 'ingreso'), m => m.amount);
-    const paidHere = Object.entries(S.paid).filter(([k, v]) => inside(v) && (v.due || v.date) >= p.start && !annual.some(f => k.startsWith(f.id + '_')));
-    const fix = sum(here.filter(o => !isPaid(o) && o.f?.freq !== 'anual'), o => o.amount) + sum(paidHere, ([, v]) => v.amount)
+    const paidHere = Object.entries(S.paid).filter(([k, v]) => !v.meta && inside(v) && (v.due || v.date) >= p.start && !annual.some(f => k.startsWith(f.id + '_')));
+    const fix = sum(here.filter(o => !isPaid(o) && !o.g && o.f?.freq !== 'anual'), o => o.amount) + sum(paidHere, ([, v]) => v.amount)
       + sum(Object.values(S.dpay).filter(inside), v => v.amount);
     const isDebt = o => !!o.d || !!S.debts[o.f?.debt];
     const debt = sum(here.filter(o => !isPaid(o) && isDebt(o)), o => o.amount) + sum(paidHere.filter(([, v]) => v.debt), ([, v]) => v.amount)
       + sum(Object.values(S.dpay).filter(inside), v => v.amount);
-    const save = sal * c.save / 100, res = sum(Object.values(contribNow), x => x);
+    const open = v => goals.some(g => g.id === v.meta && !g.done);
+    const goal = sum(here.filter(o => o.g && !isPaid(o)), o => o.amount) + sum(Object.values(S.paid).filter(v => open(v) && inside(v)), v => v.amount) + sum(list('aho').filter(v => open(v) && inside(v)), v => v.amount);
+    const save = sal * c.save / 100, res = sum(Object.values(contribNow), x => x) + goal;
     return { p, free, sal, extra, spend, fix, debt, save, res, carry: free - (sal + extra - spend - fix - save - res), occs: [...late, ...here], mv, reserveLeft: left };
   })();
 
@@ -361,7 +401,7 @@ export function engine(S, hoy) {
 
   return {
     c, P, i0, cur, next: P[i0 + 1], salary, crc, toCrc, toDebt, occs, late, isPaid, val, payRec, now, cash, saved, funds, fundTotal,
-    apart: saved + fundTotal, daily, project, afford, installments, setBalance, debts, debtBal, debtPays, ledger, plan, plans, inSpan, list,
-    status: o => (isPaid(o) ? 'paid' : o.date < hoy ? 'late' : ''),
+    apart: saved + fundTotal, goals, goalSaved, goalTotal, goalRows, paydays, daily, project, afford, installments, setBalance, debts, debtBal, debtPays, ledger, plan, plans, inSpan, list,
+    status: o => (isPaid(o) ? 'paid' : o.date < hoy && !o.g ? 'late' : ''),
   };
 }
