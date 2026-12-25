@@ -1,0 +1,221 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { add, at, diff, emptyState, engine, fmtIn, hab, money, num, history } from '../js/calc.js';
+import { base, debt, fixed, near, pay } from './arrastre.js';
+
+test('historial: orden, personas, mes actual y cada cuánto', () => {
+  const g = (date, amount, who, o = {}) => ({ kind: 'gasto', cat: 'Café', date, amount, who, at: 1, ...o });
+  const h = history({ a: g('2026-11-20', 5000, 'Ana'), b: g('2026-12-10', 7000, 'Luis'), c: g('2026-12-20', 6000, 'Ana'), d: g('2026-12-20', 1000, 'Ana', { at: 2 }), e: g('2026-12-21', 9, 'X', { cat: 'Otra' }), f: g('2026-12-30', 800, 'Ana') }, 'Café', '2026-12-24');
+  assert.deepEqual(h.list.map(m => m.id), ['f', 'd', 'c', 'b', 'a']);
+  assert.deepEqual(h.people, [{ who: 'Ana', n: 3, total: 12000, last: '2026-12-20' }, { who: 'Luis', n: 1, total: 7000, last: '2026-12-10' }]);
+  assert.equal(h.month, 14000);
+  assert.equal(h.last, '2026-12-20');
+  assert.equal(h.every, 15);
+  assert.equal(history({}, 'Café', '2026-12-24').every, null);
+});
+
+test('días de pago: 15 y 28, viernes anterior si es fin de semana (2024-2040)', () => {
+  for (let y = 2024; y <= 2040; y++) for (let m = 1; m <= 12; m++) for (const d of [15, 28]) {
+    const w = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    const want = new Date(Date.UTC(y, m - 1, d - (w === 6 ? 1 : w === 0 ? 2 : 0))).toISOString().slice(0, 10);
+    assert.equal(hab(at(y, m - 1, d)), want);
+  }
+  assert.equal(hab('2027-02-28'), '2027-02-26');
+});
+
+test('cada día pertenece a un solo periodo', () => {
+  for (let d = '2026-01-01'; d < '2029-01-01'; d = add(d, 1)) {
+    const e = engine(emptyState(), d);
+    assert.equal(e.P.filter(p => p.start <= d && d < p.end).length, 1, d);
+  }
+});
+
+test('meses cortos y cambio de año', () => {
+  assert.equal(at(2027, 1, 31), '2027-02-28');
+  assert.equal(at(2028, 1, 31), '2028-02-29');
+  assert.equal(at(2026, 12, 15), '2027-01-15');
+  assert.deepEqual(engine(base(), '2026-12-24').project().map(x => x.p.start), ['2026-12-15', '2026-12-28', '2027-01-15', '2027-01-28']);
+});
+
+test('montos: miles, decimales e ida y vuelta sin perder céntimos', () => {
+  assert.deepEqual(['5.000', '9,99', '1.234.567', '245.600,35', ''].map(num), [5000, 9.99, 1234567, 245600.35, 0]);
+  for (const n of [0, 5, 9.99, 1000, 245600.35, 1234567.5]) assert.equal(num(fmtIn(n)), n);
+  assert.equal(money(-1234567), '−₡1.234.567');
+});
+
+test('falla 1: pagar un atrasado no sube el dinero libre', () => {
+  const S = base(); S.fixed.x = fixed();
+  const e = engine(S, '2026-12-29');
+  assert.equal(e.now.free, 750000);
+  pay(S, e, e.late[0]);
+  assert.equal(engine(S, '2026-12-29').now.free, 750000);
+});
+
+test('falla 2: un atraso viejo sigue apareciendo y restando', () => {
+  const S = base(); S.fixed.x = fixed({ freq: 'unico', date: '2026-12-20' });
+  const e = engine(S, '2027-03-20');
+  assert.equal(e.late.length, 1);
+  assert.equal(e.now.free, 7 * 400000 - 50000);
+});
+
+test('falla 3: lo pendiente de hoy no se resta otra vez en la próxima quincena', () => {
+  const S = base(); S.fixed.x = fixed({ day: 26, amount: 25000 });
+  assert.deepEqual(engine(S, '2026-12-24').project(3, { daily: 0 }).map(x => x.free), [375000, 775000, 1150000, 1550000]);
+});
+
+test('falla 4: un gasto nuevo no nace vencido', () => {
+  const S = base(); S.fixed.x = fixed({ day: 16, created: '2026-12-24' });
+  const e = engine(S, '2026-12-24');
+  assert.equal(e.now.occs.length, 0);
+  assert.equal(e.now.free, 400000);
+});
+
+test('falla 5: cambiar el día no borra que ya se pagó', () => {
+  const S = base(); S.fixed.x = fixed({ day: 16 });
+  const e = engine(S, '2026-12-24'); pay(S, e, e.now.occs[0]);
+  S.fixed.x.day = 18;
+  const e2 = engine(S, '2026-12-24');
+  assert.equal(e2.status(e2.now.occs[0]), 'paid');
+  assert.equal(e2.now.free, 350000);
+});
+
+test('arrastre: sobrante y faltante pasan a la siguiente quincena', () => {
+  const S = base(); S.moves.a = { kind: 'gasto', amount: 500000, date: '2026-12-20' };
+  assert.equal(engine(S, '2026-12-27').now.free, -100000);
+  const e = engine(S, '2026-12-28');
+  assert.equal(e.now.free, 300000);
+  assert.equal(e.now.carry, -100000);
+});
+
+test('la proyección coincide con lo que después pasa de verdad', () => {
+  const S = base({ save: 10 });
+  S.fixed.a = fixed(); S.fixed.b = fixed({ freq: 'quincenal', amount: 30000 });
+  S.fixed.c = fixed({ freq: 'anual', month: 1, day: 5, amount: 90000 });
+  S.debts.d = debt();
+  const guess = engine(S, '2026-12-24').project(3, { daily: 0 });
+  for (const g of guess) near(engine(S, add(g.p.end, -1)).now.free, g.free, 0.05);
+});
+
+test('pago anual: se aparta completo y se paga de lo apartado', () => {
+  const S = base(); S.fixed.x = fixed({ freq: 'anual', month: 5, day: 5, amount: 90000 });
+  const due = '2027-06-05';
+  near(engine(S, due).funds.x, 90000);
+  const e = engine(S, due), free = e.now.free; pay(S, e, e.now.occs.find(o => o.date === due));
+  near(engine(S, due).now.free, free);
+  assert.equal(engine(S, due).funds.x, 0);
+});
+
+test('corregir saldo: lo anterior ya está incluido y lo nuevo sí cuenta', () => {
+  const S = base(); S.fixed.x = fixed({ day: 26 });
+  S.moves.a = { kind: 'gasto', amount: 1000, date: '2026-12-24', at: 50 };
+  S.cfg.main.bal = engine(S, '2026-12-24').setBalance(200000, 20000, 100);
+  assert.equal(engine(S, '2026-12-24').now.free, 200000 - 20000 - 50000);
+  S.moves.b = { kind: 'gasto', amount: 5000, date: '2026-12-24', at: 150 };
+  S.moves.c = { kind: 'gasto', amount: 9000, date: '2026-12-22', at: 160 };
+  assert.equal(engine(S, '2026-12-24').now.free, 125000);
+  assert.equal(engine(S, '2026-12-28').now.free, 525000);
+});
+
+test('corregir saldo en día de pago: salario incluido o no', () => {
+  for (const [inc, want] of [[true, 100000], [false, 500000]]) {
+    const S = base(); S.cfg.main.bal = engine(S, '2026-12-28').setBalance(100000, 0, 100, inc);
+    assert.equal(engine(S, '2026-12-28').now.free, want);
+  }
+});
+
+test('depósito adelantado abre el periodo y no duplica el salario', () => {
+  const S = base(); S.deps['2026-12-28'] = { date: '2026-12-24', at: 5 };
+  const e = engine(S, '2026-12-24');
+  assert.equal(e.cur.start, '2026-12-24');
+  assert.equal(e.now.free, 800000);
+  assert.equal(engine(S, '2026-12-28').now.free, 800000);
+});
+
+test('deuda: cuotas e intereses contra la fórmula', () => {
+  for (const [bal, rate, cuota] of [[3000000, 18, 100000], [8500000, 11.5, 185000], [500000, 36, 30000]]) {
+    const S = base(); S.debts.d = debt({ bal, rate, cuota });
+    const r = rate / 1200, n = -Math.log(1 - bal * r / cuota) / Math.log(1 + r), p = engine(S, '2026-12-24').plan({ ...S.debts.d, id: 'd' });
+    assert.equal(p.count, Math.ceil(n));
+    // Saldo antes de la última cuota, con la fórmula cerrada
+    const k = p.count - 1, b = bal * (1 + r) ** k - cuota * ((1 + r) ** k - 1) / r;
+    near(p.rows[k - 1].bal, b, 0.01);
+    near(p.rows[k].pay, b * (1 + r), 0.01);
+    near(p.total, bal + p.interest, 0.01);
+  }
+});
+
+test('deuda: caso del plan, 41 cuotas; con 20.000 extra, 32', () => {
+  const S = base(); S.debts.d = debt();
+  const e = engine(S, '2026-12-24'), d = e.debts[0], a = e.plan(d), b = e.plan(d, { each: 20000 });
+  assert.equal(a.count, 41); assert.equal(a.rows[0].date, '2027-01-05'); assert.equal(a.end, '2030-05-05');
+  assert.equal(b.count, 32); assert.equal(b.end, '2029-08-05');
+  assert.ok(b.interest < a.interest);
+  const c = e.plan(d, { once: 500000, date: '2026-12-24' });
+  assert.ok(c.count < a.count && c.interest < a.interest);
+});
+
+test('deuda: tasa cero, última cuota parcial, seguro, fin de mes y cuota insuficiente', () => {
+  const S = base(), run = o => { S.debts.d = debt(o); const e = engine(S, '2026-12-24'); return e.plan(e.debts[0]); };
+  const z = run({ bal: 250000, rate: 0, cuota: 100000 });
+  assert.deepEqual(z.rows.map(r => r.pay), [100000, 100000, 50000]); assert.equal(z.interest, 0);
+  assert.deepEqual(run({ bal: 200000, rate: 0, cuota: 100000 }).rows.length, 2);
+  assert.deepEqual(run({ bal: 200000, rate: 0, cuota: 105000, ins: 5000 }).rows.map(r => r.pay), [105000, 105000]);
+  assert.deepEqual(run({ bal: 300000, rate: 0, day: 31, from: '2027-01-01' }).rows.map(r => r.date), ['2027-01-31', '2027-02-28', '2027-03-31']);
+  assert.equal(run({ cuota: 45000 }).never, true);
+  assert.equal(run({ cuota: 40000 }).end, null);
+});
+
+test('deuda a una persona: abono programado, quincenas y último pago parcial', () => {
+  const S = base();
+  S.debts.d = debt({ kind: 'persona', orig: 340000, bal: 340000, rate: 0, cuota: 30000, freq: 'quincenal', from: '2027-01-15' });
+  S.fixed.x = fixed({ freq: 'unico', date: '2026-12-30', amount: 60000, debt: 'd' });
+  let e = engine(S, '2026-12-30'), p = e.plans.get('d');
+  assert.equal(p.count, 10); assert.equal(p.rows.at(-1).pay, 10000); assert.equal(p.end, '2027-05-28');
+  pay(S, e, e.now.occs[0]);
+  e = engine(S, '2026-12-30');
+  assert.equal(e.debtBal(e.debts[0]), 280000); assert.equal(e.plans.get('d').end, '2027-05-28');
+  const free = { ...debt({ kind: 'persona', bal: 50000, rate: 0, cuota: 0 }), id: 'z' };
+  assert.equal(e.plan(free).end, null); assert.equal(e.plan(free).never, false);
+});
+
+test('deuda: pagar baja el saldo, no cambia la fecha final y deshacer lo restaura', () => {
+  const S = base(); S.debts.d = debt();
+  let e = engine(S, '2027-01-05'); const end = e.plans.get('d').end, o = e.now.occs[0];
+  pay(S, e, o); e = engine(S, '2027-01-05');
+  near(e.debtBal(e.debts[0]), 2945000); assert.equal(e.plans.get('d').end, end);
+  assert.equal(e.now.occs.filter(x => x.id === 'd').length, 1);
+  delete S.paid[o.key]; e = engine(S, '2027-01-05');
+  assert.equal(e.debtBal(e.debts[0]), 3000000);
+});
+
+test('deuda en dólares: la cuota se resta en colones y el saldo queda en dólares', () => {
+  const S = base(); S.debts.d = debt({ cur: 'USD', bal: 1000, orig: 1000, rate: 12, cuota: 100 });
+  let e = engine(S, '2027-01-05'); assert.equal(e.now.occs[0].amount, 50000);
+  pay(S, e, e.now.occs[0]); e = engine(S, '2027-01-05');
+  near(e.debtBal(e.debts[0]), 910);
+});
+
+test('¿me alcanza?: contado, cuotas, colchón y cuándo sí', () => {
+  const S = base({ cushion: 50000 }), e = engine(S, '2026-12-24'), go = (amount, n = 1) => e.afford({ amount, date: '2026-12-24', n }, 0);
+  assert.deepEqual(go(100000).after.map(x => x.free), [300000, 700000, 1100000, 1500000]);
+  assert.equal(go(350000).verdict, 'si'); assert.equal(go(350001).verdict, 'justo'); assert.equal(go(400001).verdict, 'no');
+  assert.equal(go(700000).next, '2026-12-28');
+  const q = go(600000, 6);
+  assert.deepEqual(q.extra.map(x => x.date), ['2026-12-24', '2027-01-24', '2027-02-24', '2027-03-24', '2027-04-24', '2027-05-24']);
+  assert.deepEqual(q.after.map(x => x.free), [300000, 700000, 1000000, 1400000]);
+  assert.equal(q.beyond, 4);
+});
+
+test('¿me alcanza?: el gasto diario cuenta por día', () => {
+  const e = engine(base(), '2026-12-24');
+  assert.deepEqual(e.project(1, { daily: 1000 }).map(x => x.free), [396000, 796000 - 1000 * diff('2026-12-28', '2027-01-15')]);
+});
+
+test('gasto diario automático: solo quincenas completas y sin compras puntuales', () => {
+  const S = base(); S.moves.a = { kind: 'gasto', amount: 300000, date: '2026-12-24' };
+  assert.equal(engine(S, '2026-12-29').daily, null);
+  S.moves.b = { kind: 'gasto', amount: 31000, date: '2027-01-02' };
+  S.moves.c = { kind: 'gasto', amount: 99000, date: '2027-01-20', once: true };
+  const d = engine(S, '2027-01-30').daily;
+  assert.equal(d.auto, true); near(d.value, 31000 / 31);
+});

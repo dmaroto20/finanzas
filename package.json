@@ -1,0 +1,9 @@
+{
+  "name": "mis-finanzas",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "sw": "node tools/sw.js"
+  }
+}

@@ -1,0 +1,7 @@
+# Datos personales: nunca van al repositorio
+respaldo/
+finanzas-*.json
+mis-finanzas*.csv
+
+.claude/
+node_modules/
