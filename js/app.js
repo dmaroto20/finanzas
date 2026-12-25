@@ -106,7 +106,6 @@ function renderInicio() {
   if ($('free').textContent && $('free').textContent !== free) { $('free').classList.remove('tick'); void $('free').offsetWidth; $('free').classList.add('tick'); }
   $('free').textContent = free;
   $('daily').textContent = Math.round(r.free) > 0 ? `${money(r.free / left)} por día hasta el ${fd(r.p.end)}` : `Tu próximo salario entra el ${fd(r.p.end)}`;
-  $('dep').hidden = left > 5;
   renderAhead();
   $('line').innerHTML = [...r.occs, ...E.occs(E.next)].filter(o => !E.isPaid(o)).slice(0, 3).map(row).join('') || '<p class="dim" style="padding:12px 0">No tenés pagos pendientes hasta el próximo salario.</p>';
   const from = [[E.c.bal && E.c.bal.date >= r.p.start ? 'Saldo corregido' : r.carry < 0 ? 'Faltante de antes' : 'Venía de antes', r.carry], ['Salario', r.sal], ['Ingresos extra', r.extra]].filter(x => Math.round(x[1]));
@@ -120,15 +119,18 @@ function renderInicio() {
     || '<p class="dim" style="padding:12px 0">Todavía no hay movimientos. Tocá Anotar para agregar uno.</p>';
 }
 
-// Aviso temprano: cómo cierran esta quincena y las 3 siguientes
+// Cómo queda el próximo salario, sin tener que marcar nada; las quincenas siguientes van plegadas
 function renderAhead() {
-  const rows = E.project(3), low = rows.find(x => Math.round(x.free) < 0), open = $('ahead').querySelector('details')?.open;
-  const text = low ? (low === rows[0] ? `Esta quincena te faltarían ${money(-low.free)}` : `En la quincena del ${fd(low.p.start)} te faltarían ${money(-low.free)}`) : E.daily ? 'Te alcanza en las próximas 3 quincenas' : 'Falta tu gasto diario para saber si te alcanza';
-  const owed = E.owedToMe.reduce((t, m) => t + m.amount, 0);
-  $('ahead').innerHTML = `<details${open ? ' open' : ''}><summary class="${low ? 'warn' : ''}">${text}</summary>`
-    + rows.map((x, i) => `<div class="item row"><span>${i ? `Del ${fd(x.p.start)}` : 'Esta quincena'}</span><span class="n ${Math.round(x.free) < 0 ? 'warn' : ''}">${money(x.free)}</span></div>`).join('')
-    + `<p class="dim" style="padding:8px 0">Lo que quedaría al final de cada una. ${E.daily ? `Cuenta salarios, pagos, deudas, metas empezadas y ${money(E.daily.value)} por día.` : 'No cuenta comida ni transporte.'}${owed ? ` No incluye ${money(owed)} que te deben.` : ''}</p></details>`
-    + (E.daily ? '' : '<a class="link" href="#alcanza">Poner mi gasto diario</a>');
+  const n = E.nextPay(), short = Math.round(n.free) < 0, open = $('ahead').querySelector('details')?.open;
+  const later = E.project(3).slice(2), low = later.find(x => Math.round(x.free) < 0), owed = E.owedToMe.reduce((t, m) => t + m.amount, 0);
+  const parts = [[n.carry < 0 ? 'Te falta de esta quincena' : 'Te sobra de esta quincena', n.carry], ['Salario', n.sal], ['Pagos', -n.pays], ['Comida y gastos diarios', -n.food], ['Ahorro y otros', n.other]].filter(x => Math.round(x[1]));
+  $('nextT').textContent = `Con el salario del ${fd(n.p.start)}`;
+  $('ahead').innerHTML = `<p>${short ? 'Te van a faltar' : 'Te van a quedar'}</p><p class="next ${short ? 'warn' : ''}">${money(Math.abs(n.free))}</p>
+<p class="dim">${short ? `No alcanza hasta el ${fd(n.p.end)}.` : E.daily ? `Libres hasta el ${fd(n.p.end)}, ya contando ${money(E.daily.value)} por día.` : `Son ${money(n.free / n.days)} por día para comida, transporte y todo lo demás, hasta el ${fd(n.p.end)}.`}</p>
+<div class="sums">${parts.map(([k, v]) => `<div class="row"><span>${k}</span><span class="n">${v > 0 ? '+' : ''}${money(v)}</span></div>`).join('')}</div>`
+    + (E.daily ? '' : '<a class="link" href="#alcanza">Poner mi gasto diario</a>')
+    + (owed ? `<p class="dim">No incluye ${money(owed)} que te deben.</p>` : '')
+    + `<details${open ? ' open' : ''}><summary class="${low ? 'warn' : ''}">${low ? `En la quincena del ${fd(low.p.start)} te faltarían ${money(-low.free)}` : 'Ver las quincenas siguientes'}</summary>${later.map(x => `<div class="item row"><span>Del ${fd(x.p.start)}</span><span class="n ${Math.round(x.free) < 0 ? 'warn' : ''}">${money(x.free)}</span></div>`).join('')}<p class="dim">Suma lo que te sobre de las anteriores.</p></details>`;
 }
 
 // Gastos comunes que todavía no están anotados: nombre, frecuencia y mes si es anual
@@ -136,7 +138,8 @@ const COMMON = [['Luz', 'mensual'], ['Agua', 'mensual'], ['Internet', 'mensual']
 const freqText = f => f.freq === 'unico' ? `Una sola vez, ${fd(f.date)}` : f.freq === 'quincenal' ? 'En cada salario' : f.freq === 'anual' ? `Cada ${f.day} de ${MES[f.month]}` : `Día ${f.day} de cada mes`;
 function renderPagos() {
   const block = (t, occs) => `<h2>${t}</h2><div class="panel">${occs.map(row).join('') || '<p class="dim" style="padding:12px 0">No hay pagos en esta quincena.</p>'}</div>`;
-  $('due').innerHTML = block('Con el salario actual', E.now.occs) + block(`Con el salario del ${fd(E.next.start)}`, E.occs(E.next));
+  $('due').innerHTML = block('Con el salario actual', E.now.occs) + block(`Con el salario del ${fd(E.next.start)}`, E.occs(E.next))
+    + (diff(E.today, E.next.start) <= 5 ? '<button class="link" data-act="deposit">Me pagaron antes de la fecha</button>' : '');
   $('fixed').innerHTML = E.list('fixed').sort((a, b) => a.name.localeCompare(b.name, 'es')).map(f => `<div class="item row"><div><b>${esc(f.name)}</b><div class="dim">${freqText(f)}${f.from && f.from > E.today ? ', desde el ' + fd(f.from) : ''}${f.to ? ', hasta el ' + fdy(f.to) : ''}</div></div><span class="n">${cash(f.cur, f.amount)}</span><button class="link" data-act="editFix" data-id="${esc(f.id)}" aria-label="Editar ${esc(f.name)}">Editar</button></div>`).join('')
     || '<p class="dim" style="padding:12px 0">Agregá aquí alquiler, internet y suscripciones. Los préstamos van en Deudas.</p>';
   const have = E.list('fixed').map(f => f.name.toLowerCase()), miss = COMMON.map((x, i) => [...x, i]).filter(([n]) => !have.some(h => h.includes(n.toLowerCase())));

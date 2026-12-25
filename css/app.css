@@ -53,6 +53,7 @@ button,a,summary{-webkit-tap-highlight-color:transparent;touch-action:manipulati
 #perT{font-size:19px;padding-right:52px;min-height:28px}
 #home{padding-bottom:76px}
 .tally{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px 12px;margin-top:14px;padding-top:12px;border-top:1px solid #ffffff59}.tally dt{font-size:14px}.tally dd{font-weight:700;white-space:nowrap}
+.next{font-size:30px;line-height:1.2;font-weight:700;letter-spacing:-.01em}.sums{display:grid;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--rule)}
 .fab{position:fixed;z-index:1;right:max(16px,calc(50% - 304px));bottom:calc(var(--nav) + 12px);min-height:56px;gap:8px;padding:10px 20px 10px 16px;box-shadow:0 6px 20px #0a101640}.fab svg{width:24px}
 body:has(#inicio:not([hidden])>#home:not([hidden])) #toast{bottom:calc(var(--nav) + 78px)}
 

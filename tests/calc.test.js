@@ -420,3 +420,19 @@ test('meta simulada: muestra el plan sin tocar pagos ni quincenas', () => {
   assert.equal(e.occs(e.next).length, 1);
   assert.equal(e.project(1)[1].free, free[1] - 30000);
 });
+
+test('próximo salario: el desglose suma el resultado en 300 fechas', () => {
+  for (let i = 0; i < 300; i++) {
+    const S = emptyState(), hoy = add('2026-12-16', i);
+    S.cfg.main = { d1: 15, d2: 28, rate: 500, save: i % 3 ? 0 : 10, daily: i % 2 ? 3000 : '' };
+    S.sal['2026-12-15'] = { a: 317000, b: 293000 };
+    S.fixed.a = { name: 'Casa', amount: 30000, cur: 'CRC', freq: 'quincenal', day: 1, created: '2026-12-16' };
+    S.fixed.b = { name: 'Marchamo', amount: 120000, cur: 'CRC', freq: 'anual', day: 20, month: 11, created: '2026-12-16' };
+    const e = engine(S, hoy), n = e.nextPay();
+    assert.ok(Math.abs(n.free - (n.carry + n.sal - n.pays - n.food + n.other)) < 0.01, hoy);
+    assert.equal(n.free, e.project(1)[1].free);
+    assert.ok(n.p.start > hoy && n.days > 10);
+    // Al llegar la fecha, la quincena empieza sola
+    assert.equal(engine(S, n.p.start).cur.start, n.p.start);
+  }
+});

@@ -49,6 +49,7 @@ Colecciones en `COLS` (`js/calc.js`). Una colección o campo nuevo exige regla e
 
 ## Decisiones
 - Pago el 15 y el 28; si cae fin de semana, el viernes anterior. Los feriados no cuentan.
+- La quincena empieza sola en la fecha de pago. Inicio muestra sin tocar nada cuánto va a quedar o faltar con el próximo salario. "Me pagaron antes" está solo en Pagos, para depósitos adelantados.
 - Sobrantes y faltantes pasan a la quincena siguiente.
 - **Fiado:** apuntar sube la deuda sin bajar la plata de hoy; pagar baja las dos. Por defecto se paga completo en cada salario.
 - **Compra que se debe:** sale en el historial y como pago único. Resta una sola vez, al pagarla. No anotarla además como gasto.
@@ -56,7 +57,7 @@ Colecciones en `COLS` (`js/calc.js`). Una colección o campo nuevo exige regla e
 - **Ingreso extra sin cobrar:** nunca cuenta como dinero hasta marcar "Ya me pagaron".
 - Sin gasto diario escrito, la app no afirma que alcanza ni recomienda montos: sería demasiado optimista.
 - Inicio muestra primero el resumen de la quincena; Anotar es un botón fijo que abre una hoja (gasto, fiado o ingreso extra). Antes el campo de monto iba arriba; la persona pidió cambiarlo.
-- No hace falta APK: Chrome instala la PWA.
+- El repositorio sigue público para conservar la dirección de la app (decisión de la persona). Por ahora Chrome instala la PWA; el APK queda para después.
 
 ## Diseño
 Seguir `DESIGN.md` (billetes de colón): azul libre o acción, naranja deudas, rojo vencido o falta, amarillo hoy o justo, verde pagado. Máximo un billete por pantalla, botones de 48 px o más, errores junto al campo, sin guiones largos en textos visibles, tema claro y oscuro. Revisar a 320 y 375 px que nada se desborde.
@@ -64,9 +65,10 @@ Seguir `DESIGN.md` (billetes de colón): azul libre o acción, naranja deudas, r
 ## Pendientes
 - Probar la instalación en un Android real.
 - El respaldo no va cifrado.
-- Decidir si el repositorio pasa a privado. GitHub Pages necesita repositorio público en el plan gratuito.
+- Cuando la persona diga que la app ya le gusta: generar un APK con GitHub Actions. Ventaja real sobre la PWA: avisos de pago sin internet. La llave de firma va en los secretos de GitHub, nunca en el repositorio.
 
 ## Últimos cambios
+- **2026-12-24:** Inicio muestra cómo queda el próximo salario; se quitó el botón "Ya me depositaron".
 - **2026-12-24:** Inicio reordenado: resumen primero y botón fijo Anotar.
 - **2026-12-24:** metas como simulación; ingresos extra y vista "Mes a mes"; compras que se deben en el historial; este archivo de contexto.
 - **2026-12-24:** fiado con historial mensual, metas de ahorro, aviso "Lo que viene" y lista de gastos que se olvidan.

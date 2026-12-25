@@ -390,6 +390,13 @@ export function engine(S, hoy) {
     return out;
   }
 
+  // Cómo queda la próxima quincena, con un desglose que siempre suma el resultado
+  function nextPay() {
+    const [a, b] = project(1), days = diff(b.p.start, b.p.end), sal = salary(b.p);
+    const pays = sum(occs(b.p).filter(o => !isPaid(o)), o => o.amount), food = (daily?.value || 0) * days;
+    return { p: b.p, free: b.free, days, carry: a.free, sal, pays, food, other: b.free - (a.free + sal - pays - food) };
+  }
+
   // Cuotas de una compra: la primera en su fecha y las demás cada mes
   const installments = ({ amount, date, n = 1 }) => Array.from({ length: n }, (_, i) => {
     const d = D(date);
@@ -435,7 +442,7 @@ export function engine(S, hoy) {
 
   return {
     c, P, i0, cur, next: P[i0 + 1], salary, crc, toCrc, toDebt, occs, late, isPaid, val, payRec, now, cash, saved, funds, fundTotal,
-    apart: saved + fundTotal, goals, goalSaved, goalTotal, goalRows, paydays, credit, owedToMe, months, daily, project, afford, installments, setBalance, debts, debtBal, debtPays, ledger, plan, plans, inSpan, list,
+    apart: saved + fundTotal, goals, goalSaved, goalTotal, goalRows, paydays, credit, owedToMe, months, daily, project, nextPay, afford, installments, setBalance, debts, debtBal, debtPays, ledger, plan, plans, inSpan, list,
     status: o => (isPaid(o) ? 'paid' : o.date < hoy && !o.g ? 'late' : ''),
   };
 }
