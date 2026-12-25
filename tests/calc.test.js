@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { add, at, diff, emptyState, engine, fmtIn, hab, money, num, history } from '../js/calc.js';
+import { add, at, diff, emptyState, engine, fmtIn, hab, money, num, history, review } from '../js/calc.js';
 import { base, debt, fixed, near, pay } from './arrastre.js';
 
 test('historial: orden, personas, mes actual y cada cuánto', () => {
@@ -434,5 +434,134 @@ test('próximo salario: el desglose suma el resultado en 300 fechas', () => {
     assert.ok(n.p.start > hoy && n.days > 10);
     // Al llegar la fecha, la quincena empieza sola
     assert.equal(engine(S, n.p.start).cur.start, n.p.start);
+  }
+});
+
+// ---------- Revisión, límites y reparto ----------
+const tab = (o = {}) => ({ name: 'Súper', kind: 'fiado', auto: true, orig: 0, bal: 0, balAt: 1, rate: 0, cuota: 0, ins: 0, cur: 'CRC', freq: 'quincenal', day: 1, created: '2026-12-15', from: '', ...o });
+const T = Date.parse('2026-12-28T15:00:00');
+
+test('revisión: aparece sola en cada quincena y guardarla la apaga', () => {
+  const S = base();
+  assert.ok(engine(S, '2026-12-24').reviewDue);
+  const { s } = review(S, '2026-12-24', {}, T);
+  assert.equal(engine(s, '2026-12-27').reviewDue, false);
+  assert.equal(engine(s, '2026-12-28').reviewDue, true);
+  assert.equal(engine(emptyState(), '2026-12-24').reviewDue, false);
+  // Sin responder nada, no cambia ningún monto
+  assert.equal(engine(s, '2026-12-24').now.free, engine(S, '2026-12-24').now.free);
+});
+
+test('revisión: el saldo real manda y lo que falta queda como gasto una sola vez', () => {
+  const S = base({ bal: { date: '2026-12-20', at: 5, amount: 200000, saved: 0, funds: {}, salIn: true } });
+  S.fixed.x = fixed({ day: 27 });
+  const key = 'x_2026-12', r = review(S, '2026-12-28', { amount: 520000, paid: [key], spent: [{ amount: 10000, cat: 'Comida' }] }, T);
+  assert.equal(r.expected, 540000);
+  assert.equal(r.gap, 20000);
+  assert.equal(r.e.cash, 520000);
+  assert.equal(r.e.now.free, 520000);
+  assert.equal(r.e.now.into, 400000); // corregir el saldo no borra el resumen
+  assert.equal(r.s.paid[key].date, '2026-12-27');
+  const m = Object.values(r.s.moves);
+  assert.deepEqual(m.map(x => [x.amount, x.cat, x.note, x.date]), [[10000, 'Comida', '', '2026-12-27'], [20000, 'Otros', 'Sin anotar', '2026-12-27']]);
+  assert.equal(S.cfg.main.bal.amount, 200000); // no toca los datos originales
+});
+
+test('revisión: la primera vez corrige el saldo sin inventar un gasto', () => {
+  const r = review(base(), '2026-12-24', { amount: 90000 }, T);
+  assert.equal(r.gap, 310000);
+  assert.equal(r.e.cash, 90000);
+  assert.deepEqual(r.s.moves, {});
+});
+
+test('revisión: si el salario de hoy no ha entrado, no se cuenta dos veces', () => {
+  const S = base({ save: 10, bal: { date: '2026-12-20', at: 5, amount: 100000, saved: 0, funds: {}, salIn: true } });
+  const r = review(S, '2026-12-28', { amount: 100000, salIn: false }, T);
+  assert.equal(r.gap, 0);
+  assert.equal(r.e.cash, 500000);
+  assert.equal(r.e.saved, 40000);
+});
+
+test('revisión: fiado de más queda como compra y se paga con el salario de hoy; de menos, como pago', () => {
+  const S = base(); S.debts.t = tab();
+  let r = review(S, '2026-12-28', { owes: { t: 30000 } }, T);
+  assert.equal(r.e.debtBal(r.e.debts[0]), 30000);
+  assert.deepEqual(r.e.now.occs.map(o => [o.date, o.amount]), [['2026-12-28', 30000]]);
+  assert.equal(r.e.late.length, 0);
+  r = review(S, '2026-12-24', { owes: { t: 30000 } }, T - 4 * 864e5);
+  assert.equal(r.e.now.occs.length, 0);
+  assert.equal(r.e.occs(r.e.next)[0].amount, 30000);
+  S.debts.t.bal = 50000;
+  const before = engine(S, '2026-12-24').cash;
+  r = review(S, '2026-12-24', { owes: { t: 20000 } }, T);
+  assert.equal(r.e.debtBal(r.e.debts[0]), 20000);
+  assert.equal(r.e.cash, before - 30000);
+  // Con saldo real, el pago olvidado ya está incluido
+  r = review(S, '2026-12-24', { amount: before - 30000, owes: { t: 20000 } }, T);
+  assert.equal(r.gap, 0);
+  assert.equal(r.e.cash, before - 30000);
+});
+
+test('revisión: cada mes sigue cuadrando con el dinero de la cuenta', () => {
+  const S = base(); S.debts.t = tab({ bal: 40000 }); S.fixed.x = fixed();
+  let s = S;
+  const total = x => x.months().reduce((t, m) => t + m.sal + m.extra - m.spend, 0);
+  s = review(s, '2026-12-24', { amount: 400000 }, T).s;
+  s = review(s, '2026-12-28', { amount: 610000, paid: ['x_2026-12'], owes: { t: 15000 }, spent: [{ amount: 7000, cat: 'Comida' }] }, T + 9).s;
+  const e = engine(s, '2026-12-28');
+  assert.equal(e.cash, 610000);
+  assert.equal(total(e), e.cash);
+});
+
+test('límites: cuentan lo fiado por su fecha de compra y pagar no vuelve a contar', () => {
+  const S = base(), H = '2026-12-24';
+  S.lims.a = { cat: 'Café', amount: 50000 }; S.lims.b = { debt: 't', amount: 20000 }; S.lims.z = { debt: 'borrada', amount: 1 };
+  S.debts.t = tab();
+  S.moves.a = { kind: 'gasto', cat: 'Café', amount: 10000, date: '2026-12-16', at: 1 };
+  S.moves.old = { kind: 'gasto', cat: 'Café', amount: 99, date: '2026-12-14', at: 1 };
+  S.moves.big = { kind: 'gasto', cat: 'Café', amount: 5000, date: '2026-12-17', at: 1, once: true };
+  S.fixed.c = fixed({ freq: 'unico', date: '2026-12-28', amount: 30000, cat: 'Café', who: 'Ana', bought: '2026-12-20' });
+  S.fia.f = { debt: 't', amount: 15000, date: '2026-12-22', at: 5 };
+  let e = engine(S, H);
+  assert.deepEqual(e.limits.map(l => [l.name, l.used, l.left]), [['Café', 40000, 10000], ['Súper', 15000, 5000]]);
+  assert.equal(e.limitAfter({ cat: 'Café' }, 12000).left, -2000);
+  assert.equal(e.limitAfter({ cat: 'Café' }, 12000, H, 'a').left, 8000);
+  assert.equal(e.limitAfter({ cat: 'Café' }, 12000, '2026-12-14').left, 37901);
+  assert.equal(e.limitAfter({ debt: 't' }, 1000).left, 4000);
+  assert.equal(e.limitAfter({ cat: 'Comida' }, 1), null);
+  S.paid.c_u = { amount: 30000, date: '2026-12-28', at: 9, due: '2026-12-28', name: 'Café' };
+  e = engine(S, '2026-12-28');
+  assert.deepEqual(e.limits.map(l => l.used), [0, 0]); // quincena nueva, límite nuevo
+  assert.equal(engine(base(), H).usual({ cat: 'Café' }), null);
+});
+
+test('reparto: cubre lo que falta, después deudas sin fecha y después la meta', () => {
+  const S = base({ daily: 0, cushion: 20000 }), H = '2026-12-24';
+  S.fixed.x = fixed({ freq: 'unico', date: '2026-12-26', amount: 430000 });
+  S.debts.p = debt({ kind: 'persona', name: 'Ana', rate: 0, cuota: 0, orig: 10000, bal: 10000 });
+  S.metas.g = { name: 'Compu', price: 600000, each: 0, created: H };
+  S.moves.i = { kind: 'ingreso', amount: 100000, date: H, at: 5 };
+  let r = engine(S, H).share(100000);
+  assert.deepEqual([r.keep, r.loose[0].put, r.goals[0].put, r.free], [50000, 10000, 20000, 20000]);
+  // Sin gasto diario no recomienda montos
+  S.cfg.main.daily = '';
+  r = engine(S, H).share(100000);
+  assert.deepEqual([r.keep, r.loose[0].put, r.goals[0].put, r.free], [100000, 0, 0, 0]);
+  assert.equal(engine(S, H).share(100000, 0).keep, 50000);
+});
+
+test('reparto: en cientos de casos siempre suma el ingreso y no deja quincenas cortas', () => {
+  for (let i = 0; i < 300; i++) {
+    const S = base({ daily: (i % 7) * 2000, cushion: (i % 3) * 10000 }), H = add('2026-12-16', i % 90), amount = 1000 + i * 733;
+    S.fixed.x = fixed({ freq: 'quincenal', amount: 250000 + (i % 11) * 20000 });
+    S.debts.p = debt({ kind: 'persona', rate: 0, cuota: 0, orig: 90000, bal: (i % 5) * 15000 });
+    S.metas.g = { name: 'Compu', price: 5000 + i * 1000, each: 0, created: '2026-12-15' };
+    S.moves.i = { kind: 'ingreso', amount, date: H, at: 5 };
+    const r = engine(S, H).share(amount), parts = [r.keep, r.free, ...r.loose.map(x => x.put), ...r.goals.map(x => x.put)];
+    assert.ok(parts.every(x => x >= 0), String(parts));
+    near(parts.reduce((a, b) => a + b, 0), amount);
+    for (const x of r.loose) if (x.put) S.dpay['d' + x.d.id] = { debt: x.d.id, amount: x.put, cap: x.put, date: H, at: 6 };
+    for (const x of r.goals) if (x.put) S.aho['a' + x.g.id] = { meta: x.g.id, amount: x.put, date: H, at: 6 };
+    if (r.keep < amount) assert.ok(Math.min(...engine(S, H).project(3).map(x => x.free)) >= S.cfg.main.cushion - 0.01);
   }
 });

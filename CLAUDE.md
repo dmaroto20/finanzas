@@ -28,7 +28,9 @@ HTML, CSS y módulos de JavaScript sin frameworks ni compilación.
 | `js/app.js` | Estado, navegación, Inicio, Pagos, historial de compras, Ajustes, CSV |
 | `js/deudas.js` | Préstamos, deudas con personas, fiado en un negocio y simulador de abono |
 | `js/metas.js` | Metas de ahorro y su simulación |
-| `js/ingresos.js` | Ingresos extra y control mes a mes |
+| `js/ingresos.js` | Ingresos extra, su reparto y control mes a mes |
+| `js/cierre.js` | Revisión de quincena: saldo real, pagos sin marcar, fiado y gastos olvidados |
+| `js/limites.js` | Límites por quincena y sus avisos |
 | `js/alcanza.js` | "¿Me alcanza?": una compra contra esta quincena y las 3 siguientes |
 | `js/backup.js` | Crea y valida el respaldo antes de importar |
 | `js/store.js` | IndexedDB |
@@ -45,6 +47,8 @@ Colecciones en `COLS` (`js/calc.js`). Una colección o campo nuevo exige regla e
 - `moves` gastos e ingresos. Un ingreso con `pending` todavía no se cobró
 - `debts` deudas (`prestamo`, `persona`, `fiado`), `dpay` abonos, `fia` compras apuntadas en un fiado
 - `metas` metas (`on` = ahorrando de verdad), `aho` plata apartada o sacada (negativa)
+- `lims` límites por quincena: `{ cat, amount }` o `{ debt, amount }` (un fiado)
+- `cfg.main.closed` salario de la última quincena revisada
 - `cats` categorías propias; con `who` guardan a quién se le compra
 
 ## Decisiones
@@ -55,6 +59,10 @@ Colecciones en `COLS` (`js/calc.js`). Una colección o campo nuevo exige regla e
 - **Compra que se debe:** sale en el historial y como pago único. Resta una sola vez, al pagarla. No anotarla además como gasto.
 - **Metas:** son una simulación hasta tocar "Empezar a ahorrar"; antes no afectan Pagos ni quincenas. Apartar a mano sí es plata real.
 - **Ingreso extra sin cobrar:** nunca cuenta como dinero hasta marcar "Ya me pagaron".
+- **Revisión de quincena:** tarjeta en Inicio que aparece sola y se puede saltar; nunca es obligatoria. El saldo real manda: lo que falta sin explicar queda como gasto en Otros, "Sin anotar", salvo la primera vez. En los primeros 5 días, lo olvidado se fecha en la quincena anterior.
+- **Límites:** avisan antes de guardar y piden un segundo toque, no bloquean. Cuentan por fecha de compra aunque se deba; pagar no vuelve a contar. Una compra sin fecha no cuenta.
+- **Reparto de un ingreso extra:** primero lo que falta en las próximas quincenas, después deudas sin fecha, después la mitad del resto a una meta. Todo se puede cambiar.
+- Cada pago se edita desde su fila (nombre y monto). Lo ya marcado como pagado solo cambia si es un pago único.
 - Sin gasto diario escrito, la app no afirma que alcanza ni recomienda montos: sería demasiado optimista.
 - Inicio muestra primero el resumen de la quincena; Anotar es un botón fijo que abre una hoja (gasto, fiado o ingreso extra). Antes el campo de monto iba arriba; la persona pidió cambiarlo.
 - El repositorio sigue público para conservar la dirección de la app (decisión de la persona). Por ahora Chrome instala la PWA; el APK queda para después.
@@ -68,6 +76,7 @@ Seguir `DESIGN.md` (billetes de colón): azul libre o acción, naranja deudas, r
 - Cuando la persona diga que la app ya le gusta: generar un APK con GitHub Actions. Ventaja real sobre la PWA: avisos de pago sin internet. La llave de firma va en los secretos de GitHub, nunca en el repositorio.
 
 ## Últimos cambios
+- **2026-12-24:** revisión de quincena, límites con aviso, reparto de ingresos extra y edición directa de cada pago.
 - **2026-12-24:** Inicio muestra cómo queda el próximo salario; se quitó el botón "Ya me depositaron".
 - **2026-12-24:** Inicio reordenado: resumen primero y botón fijo Anotar.
 - **2026-12-24:** metas como simulación; ingresos extra y vista "Mes a mes"; compras que se deben en el historial; este archivo de contexto.

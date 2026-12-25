@@ -27,7 +27,10 @@
     <a class="gear" href="#ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></a>
     <h1 id="perT"></h1>
     <div class="bill" id="freeBill"><h2 id="freeLabel">Te queda libre</h2><p class="big" id="free"></p><p id="daily"></p><dl class="tally" id="tally"></dl></div>
+    <div class="panel pad" id="review" style="margin-top:12px" hidden></div>
     <h2 id="nextT"></h2><div class="panel pad" id="ahead"></div>
+    <h2>Límites de esta quincena</h2><div class="panel" id="limits"></div>
+    <button class="link" id="limGo" data-act="limits"></button>
     <h2>Próximos pagos</h2><div class="panel" id="line"></div>
     <a class="link" href="#pagos">Ver todos los pagos</a>
     <h2>Este mes</h2><div class="panel pad" id="month"></div>
@@ -61,6 +64,7 @@
     <label>Tipo<select id="mKind"><option value="gasto">Gasto</option><option value="ingreso">Ingreso extra</option></select></label>
     <div class="two"><label>Monto<input id="mAmt" inputmode="decimal" autocomplete="off" placeholder="5.000"></label><label>Moneda<select id="mCur"><option value="CRC">Colones</option><option value="USD">Dólares</option></select></label></div>
     <label id="mCatL">Categoría<select id="mCat"></select></label>
+    <div id="mNoteL" aria-live="polite"></div>
     <label id="mWhoL">¿A quién le compraste?<input id="mWho" autocomplete="off" maxlength="40" list="whoList" placeholder="Nombre o apodo"></label>
     <label>Detalle (opcional)<input id="mNote" autocomplete="off" maxlength="60"></label>
     <label>Fecha (vacía = hoy)<input id="mDate" type="date"></label>
@@ -142,6 +146,7 @@
   <label id="fDateL">Fecha<input id="fDate" type="date"></label>
   <div class="two"><label id="fDayL">Día<input id="fDay" inputmode="numeric" placeholder="1 a 31"></label><label id="fMonL">Mes<select id="fMon"></select></label></div>
   <div class="two" id="fSpan"><label>Desde (opcional)<input id="fFrom" type="date"></label><label>Hasta (opcional)<input id="fTo" type="date"></label></div>
+  <p class="dim" id="fHint">El cambio vale para este pago y los siguientes. Los que ya marcaste como pagados no cambian.</p>
   <label id="fDebtL">¿Abona a una deuda?<select id="fDebt"></select></label>
   <button class="btn">Guardar</button>
   <button type="button" class="btn sec" id="fConv" data-act="toDebt">Convertir en deuda</button>
@@ -180,17 +185,20 @@
   <div class="two"><label>Fecha<input id="wDate" type="date"></label><label>Detalle (opcional)<input id="wNote" autocomplete="off" maxlength="60" placeholder="Cantidad"></label></div>
   <label class="check" id="wOweL"><input type="checkbox" id="wOwe">Todavía la debo</label>
   <label id="wDueL">¿Cuándo la pagás?<input id="wDue" type="date"></label>
+  <div id="wLim" aria-live="polite"></div>
   <button class="btn">Guardar</button><button type="button" class="btn sec" data-act="close">Cancelar</button>
 </form></dialog>
 <dialog id="fiaDlg" aria-labelledby="gTitle"><h2 id="gTitle"></h2><form id="fiaForm">
   <label>Monto<input id="gAmt" inputmode="decimal" autocomplete="off"></label>
   <label>¿Qué llevaste? (opcional)<input id="gNote" autocomplete="off" maxlength="60" placeholder="Pan, leche"></label>
   <label>Fecha<input id="gDate" type="date"></label>
+  <div id="gLim" aria-live="polite"></div>
   <button class="btn">Guardar</button>
   <div class="two"><button type="button" class="btn sec danger" id="gDel" data-act="delFia">Eliminar</button><button type="button" class="btn sec" data-act="close">Cancelar</button></div>
 </form></dialog>
 <dialog id="addDlg" aria-labelledby="addT"><h2 id="addT">Anotar</h2><form id="quick">
   <label id="qAmtL">Monto<span class="money"><input id="qAmt" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0"></span></label>
+  <div id="qWarn" aria-live="polite" hidden></div>
   <div><p class="dim" style="margin-bottom:8px">Tocá en qué lo gastaste y queda guardado.</p><div class="cats" id="cats" role="group" aria-label="Guardar el gasto en"></div></div>
   <div class="stack" id="quickFia" style="margin:0"></div>
   <button type="button" class="btn sec wide" data-act="newInc">Es un ingreso extra</button>
@@ -201,10 +209,29 @@
   <label>¿De qué trabajo? (opcional)<input id="iNote" maxlength="60" autocomplete="off" placeholder="Página web"></label>
   <label class="check"><input type="checkbox" id="iPend">Todavía no me lo pagan</label>
   <label><span id="iDateT">Fecha</span><input id="iDate" type="date"></label>
-  <label id="iGoalL">Apartar una parte para<select id="iGoal"></select></label>
-  <label id="iPartL">¿Cuánto apartás?<input id="iPart" inputmode="decimal" autocomplete="off"></label>
   <button class="btn">Guardar</button>
   <div class="two"><button type="button" class="btn sec danger" id="iDel" data-act="delInc">Eliminar</button><button type="button" class="btn sec" data-act="close">Cancelar</button></div>
+</form></dialog>
+<dialog id="shareDlg" aria-labelledby="pTitle"><h2 id="pTitle"></h2><form id="shareForm">
+  <label id="pDayL">¿Cuánto gastás por día?<input id="pDay" inputmode="decimal" autocomplete="off" placeholder="Comida, transporte…"><span class="dim">Sin ese dato, cualquier sugerencia sería demasiado optimista.</span></label>
+  <p id="pKeep"></p>
+  <div class="stack" id="pRows" style="margin:0"></div>
+  <div id="pOut" aria-live="polite"></div>
+  <button class="btn" id="pDo">Guardar reparto</button><button type="button" class="btn sec" data-act="close">Dejar todo en mi cuenta</button>
+</form></dialog>
+<dialog id="revDlg" aria-labelledby="rTitle"><h2 id="rTitle">Revisar mis cuentas</h2><form id="revForm">
+  <label>¿Cuánta plata tenés en la cuenta?<input id="rAmt" inputmode="text" autocomplete="off"><span class="dim" id="rHint"></span></label>
+  <label class="check" id="rInL"><input type="checkbox" id="rIn" checked>Ya incluye el salario de hoy</label>
+  <fieldset id="rPaid"></fieldset>
+  <div class="stack" id="rOwe" style="margin:0"></div>
+  <fieldset><legend>¿Qué gasto faltó anotar?</legend><div class="stack" id="rSpent" style="margin:0"></div><button type="button" class="link" data-act="moreSpent">Agregar otro gasto</button></fieldset>
+  <div id="rOut" aria-live="polite"></div>
+  <button class="btn">Guardar</button><button type="button" class="btn sec" data-act="close">Cancelar</button>
+</form></dialog>
+<dialog id="limDlg" aria-labelledby="lTitle"><h2 id="lTitle">Límites por quincena</h2><form id="limForm">
+  <p class="dim">Escribí un tope solo donde lo necesités. Lo que comprás fiado también cuenta.</p>
+  <div class="stack" id="limRows" style="margin:0"></div>
+  <button class="btn">Guardar</button><button type="button" class="btn sec" data-act="close">Cancelar</button>
 </form></dialog>
 <dialog id="goalDlg" aria-labelledby="tTitle"><h2 id="tTitle"></h2><form id="goalForm">
   <label>¿Qué querés comprar?<input id="tName" maxlength="40" autocomplete="off" placeholder="Computadora"></label>

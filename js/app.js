@@ -6,6 +6,8 @@ import * as deudas from './deudas.js';
 import * as alcanza from './alcanza.js';
 import * as metas from './metas.js';
 import * as ingresos from './ingresos.js';
+import * as cierre from './cierre.js';
+import * as limites from './limites.js';
 import { $, bad, cash, clearBad, esc, fd, fdy, payRow, plural, uid } from './ui.js';
 
 const today = () => iso(new Date());
@@ -79,6 +81,8 @@ function render() {
   deudas.render();
   metas.render();
   ingresos.render();
+  cierre.render();
+  limites.render();
   alcanza.render();
   if (!$('ajustes').hidden) renderAjustes();
 }
@@ -98,7 +102,7 @@ function renderInicio() {
   const r = E.now, left = Math.max(1, diff(E.today, r.p.end)), free = money(Math.abs(r.free)), short = Math.round(r.free) < 0;
   const last = add(r.p.end, -1), oneMonth = r.p.start.slice(0, 7) === last.slice(0, 7);
   $('perT').textContent = `Quincena del ${oneMonth ? D(r.p.start).getDate() : fd(r.p.start)} al ${fd(last)}`;
-  $('tally').innerHTML = [['Entró', r.sal + r.extra], ['Gastaste', r.out], ['Por pagar', r.pending]].map(([k, v]) => `<div><dt>${k}</dt><dd>${money(v)}</dd></div>`).join('');
+  $('tally').innerHTML = [['Entró', r.into], ['Gastaste', r.out], ['Por pagar', r.pending]].map(([k, v]) => `<div><dt>${k}</dt><dd>${money(v)}</dd></div>`).join('');
   const m = E.months().find(x => x.month === E.today.slice(0, 7)) || { sal: 0, extra: 0, spend: 0, saved: 0 };
   $('month').innerHTML = `<dl class="facts" style="margin:0">${[['Entró', m.sal + m.extra], ['Gastaste', m.spend], ['Apartaste', m.saved], ['Te queda', m.sal + m.extra - m.spend - m.saved]].map(([k, v]) => `<div><dt>${k}</dt><dd>${money(v)}</dd></div>`).join('')}</dl><a class="link" href="#meses">Ver mes a mes</a>`;
   $('freeBill').classList.toggle('rojo', short);
@@ -175,14 +179,16 @@ const fSync = () => {
   $('fSpan').hidden = q === 'unico' || q === 'anual';
   $('fMonL').hidden = q !== 'anual';
   $('fDebtL').hidden = q !== 'unico' || !E?.debts.length;
+  $('fHint').hidden = !editF || q === 'unico';
   $('fConv').hidden = !editF || (q !== 'mensual' && q !== 'quincenal');
 };
 $('fFreq').onchange = fSync;
 function openFix(id, pre) {
   editF = id || null;
   const f = id ? S.fixed[id] : { name: '', amount: '', cur: 'CRC', freq: 'mensual', day: '', month: new Date().getMonth(), ...pre };
-  $('fTitle').textContent = id ? 'Editar gasto fijo' : 'Nuevo gasto fijo';
-  $('fName').value = f.name; $('fAmt').value = fmtIn(f.amount); $('fCur').value = f.cur; $('fFreq').value = f.freq; $('fDay').value = f.day || '';
+  const done = f.freq === 'unico' && S.paid[id + '_u'];
+  $('fTitle').textContent = f.freq === 'unico' && id ? 'Editar pago' : id ? 'Editar gasto fijo' : 'Nuevo gasto fijo';
+  $('fName').value = f.name; $('fAmt').value = fmtIn(done ? done.amount : f.amount); $('fCur').value = done ? 'CRC' : f.cur; $('fFreq').value = f.freq; $('fDay').value = f.day || '';
   $('fMon').value = f.month ?? 0; $('fDate').value = f.date || ''; $('fFrom').value = f.from || ''; $('fTo').value = f.to || '';
   document.querySelectorAll('#fixForm [aria-invalid]').forEach(clearBad);
   $('fCal').innerHTML = id ? calLinks(f) : '';
@@ -200,13 +206,19 @@ $('fixForm').onsubmit = e => {
   if ((freq === 'mensual' || freq === 'anual') && (day < 1 || day > 31 || day % 1)) return bad('fDay', 'Escribí un día entre 1 y 31');
   if (from && to && from > to) return bad('fTo', 'Debe ir después de la inicial');
   const id = editF || uid();
-  commit(s => (s.fixed[id] = { ...s.fixed[id], name: $('fName').value.trim(), amount, cur: $('fCur').value, freq, day: day || 1, month: +$('fMon').value, date: $('fDate').value, from, to, debt: freq === 'unico' ? $('fDebt').value : '', created: s.fixed[id]?.created || today() }), 'Gasto fijo guardado');
+  commit(s => {
+    s.fixed[id] = { ...s.fixed[id], name: $('fName').value.trim(), amount, cur: $('fCur').value, freq, day: day || 1, month: +$('fMon').value, date: $('fDate').value, from, to, debt: freq === 'unico' ? $('fDebt').value : '', created: s.fixed[id]?.created || today() };
+    // Un pago único ya marcado se corrige también en lo pagado; los abonos a deudas se corrigen en Deudas
+    const done = freq === 'unico' && s.paid[id + '_u'];
+    if (done && !done.debt) Object.assign(done, { name: s.fixed[id].name, amount: E.crc(s.fixed[id]) });
+  }, freq === 'unico' ? 'Pago guardado' : 'Gasto fijo guardado');
   $('dlg').close();
 };
 
 // ---------- Anotar rápido: monto y categoría ----------
 const BASE = ['Comida', 'Transporte', 'Casa', 'Salud', 'Salidas', 'Otros'];
 const own = () => Object.entries(S.cats).map(([id, k]) => ({ id, ...k }));
+const catNames = () => [...own().map(k => k.name), ...BASE];
 const asksWho = cat => own().some(k => k.name === cat && k.who);
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 // Primero a quién le compraste hace menos; después los nombres ya guardados en la categoría
@@ -215,12 +227,12 @@ const people = cat => [...new Set([...[...Object.values(S.moves), ...E.credit].f
 const person = t => people().find(p => same(p, t)) || t.trim();
 
 function renderCats() {
-  const names = [...own().map(k => k.name), ...BASE], sel = $('mCat').value;
-  $('cats').innerHTML = names.map(n => `<button type="button" data-act="quick" data-cat="${esc(n)}">${esc(n)}</button>`).join('');
+  const names = catNames(), sel = $('mCat').value;
+  $('cats').innerHTML = names.map(n => `<button type="button" data-act="quick" data-cat="${esc(n)}">${esc(n)}${limites.left({ cat: n })}</button>`).join('');
   setCats(names, sel);
-  $('quickFia').innerHTML = E.debts.filter(d => d.kind === 'fiado').map(d => `<button type="button" class="btn sec wide" data-act="fia" data-id="${esc(d.id)}" data-quick="1">Apuntar en ${esc(d.name)}</button>`).join('');
+  $('quickFia').innerHTML = E.debts.filter(d => d.kind === 'fiado').map(d => `<button type="button" class="btn sec wide" data-act="fia" data-id="${esc(d.id)}" data-quick="1"><span>Apuntar en ${esc(d.name)}${limites.left({ debt: d.id })}</span></button>`).join('');
   $('quickFia').hidden = !$('quickFia').innerHTML;
-  $('homeLinks').innerHTML = own().filter(k => k.who).map(k => `<button type="button" class="link" data-act="hist" data-cat="${esc(k.name)}">Historial de ${esc(k.name)}</button>`).join('');
+  $('homeLinks').innerHTML = '<button type="button" class="link" data-act="review">Revisar mis cuentas</button>' + own().filter(k => k.who).map(k => `<button type="button" class="link" data-act="hist" data-cat="${esc(k.name)}">Historial de ${esc(k.name)}</button>`).join('');
   $('whoList').innerHTML = people().map(p => `<option value="${esc(p)}"></option>`).join('');
   $('catList').hidden = !own().length;
   $('catList').innerHTML = own().map(k => `<div class="item row"><div><b>${esc(k.name)}</b>${k.who ? '<div class="dim">Guarda a quién le comprás</div>' : ''}</div><button class="link" data-act="delCat" data-id="${esc(k.id)}" aria-label="Eliminar ${esc(k.name)}">Eliminar</button></div>`).join('');
@@ -253,9 +265,13 @@ function openBuy(cat, amount = '', id = null) {
   const last = people(cat).slice(0, 6);
   $('wLast').hidden = !last.length;
   $('wLast').innerHTML = last.map(p => `<button type="button" class="link" data-act="pickWho" data-who="${esc(p)}">${esc(p)}</button>`).join('');
+  whoNote();
   $('whoDlg').showModal();
   $(amount || f ? 'wWho' : 'wAmt').focus();
 }
+// Una compra vieja sin fecha no se sabe a qué quincena pertenece
+const whoNote = () => { $('wLim').innerHTML = editB && !$('wDate').value ? '' : limites.note({ cat: buying }, num($('wAmt').value), $('wDate').value, editB); };
+$('whoForm').oninput = whoNote;
 $('wOwe').onchange = () => { $('wDueL').hidden = !$('wOwe').checked; };
 $('whoForm').onsubmit = e => {
   e.preventDefault();
@@ -287,10 +303,18 @@ function renderHist() {
 }
 
 $('quick').onsubmit = e => { e.preventDefault(); num($('qAmt').value) ? $('cats').firstChild.focus() : bad('qAmt', 'Escribí cuánto gastaste'); };
-function quick({ cat }) {
+// Con un límite pasado, pide un segundo toque antes de guardar
+function askOver(ref, amount, data) {
+  $('qWarn').hidden = false;
+  $('qWarn').innerHTML = `${limites.note(ref, amount)}<button type="button" class="btn sec wide" style="margin-top:8px" data-sure="1" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}>Guardar igual</button>`;
+  $('qWarn').lastElementChild.focus();
+}
+$('qAmt').addEventListener('input', () => ($('qWarn').hidden = true));
+function quick({ cat, sure }) {
   const amount = num($('qAmt').value);
   if (asksWho(cat)) { $('addDlg').close(); return openBuy(cat, amount ? $('qAmt').value : ''); }
   if (!amount) return bad('qAmt', 'Escribí cuánto gastaste');
+  if (!sure && limites.over({ cat }, amount)) return askOver({ cat }, amount, { act: 'quick', cat });
   $('addDlg').close();
   commit(s => (s.moves[uid()] = { kind: 'gasto', amount, cat, note: '', date: today(), at: Date.now() }), `${money(amount)} en ${cat}`);
 }
@@ -299,8 +323,9 @@ function quick({ cat }) {
 const kSync = () => {
   $('mCatL').hidden = $('mKind').value === 'ingreso';
   $('mWhoL').hidden = $('mCatL').hidden || !(asksWho($('mCat').value) || S.moves[editM]?.who);
+  $('mNoteL').innerHTML = $('mCatL').hidden || S.moves[editM]?.once ? '' : limites.note({ cat: $('mCat').value }, num($('mAmt').value) * ($('mCur').value === 'USD' && E ? E.c.rate : 1), $('mDate').value, editM);
 };
-$('mKind').onchange = $('mCat').onchange = kSync;
+$('movForm').oninput = kSync;
 function resetMov() { editM = null; $('movForm').reset(); $('mCat').selectedIndex = 0; kSync(); $('movTitle').textContent = 'Agregar movimiento'; clearBad($('mAmt')); }
 $('movForm').onsubmit = e => {
   e.preventDefault();
@@ -328,7 +353,10 @@ $('cfgForm').onsubmit = e => {
     if (!first && (d1 !== c.d1 || d2 !== c.d2 || saveP !== c.save)) next.bal = E.setBalance(E.cash, E.apart, Date.now());
     if (first && startBal) next.bal = E.setBalance(num(startBal), 0, Date.now());
     s.cfg.main = next;
-    s.sal[engine(s, today()).cur.nom] = { a, b };
+    const nom = engine(s, today()).cur.nom;
+    s.sal[nom] = { a, b };
+    // Recién configurada no hay nada que revisar
+    if (first) next.closed = nom;
   }, 'Ajustes guardados');
   if (first) { store.persist(); meta.firstUse ||= today(); save({ meta }); }
   go('inicio');
@@ -378,7 +406,7 @@ $('file').onchange = async () => {
   } catch (err) { return toast(err.message); }
   const now = Object.fromEntries(Object.keys(incoming.counts).map(k => [k, Object.keys(S[k] || {}).length]));
   $('impInfo').textContent = incoming.exportedAt ? `Respaldo del ${fdy(incoming.exportedAt)}.` : 'Respaldo sin fecha.';
-  $('impRows').innerHTML = [['Gastos fijos', 'fixed'], ['Deudas', 'debts'], ['Pagos marcados', 'paid'], ['Abonos', 'dpay'], ['Movimientos', 'moves'], ['Compras fiadas', 'fia'], ['Metas', 'metas'], ['Categorías propias', 'cats']]
+  $('impRows').innerHTML = [['Gastos fijos', 'fixed'], ['Deudas', 'debts'], ['Pagos marcados', 'paid'], ['Abonos', 'dpay'], ['Movimientos', 'moves'], ['Compras fiadas', 'fia'], ['Metas', 'metas'], ['Límites', 'lims'], ['Categorías propias', 'cats']]
     .map(([n, k]) => `<tr><th scope="row">${n}</th><td>${now[k]}</td><td>${incoming.counts[k]}</td></tr>`).join('');
   $('imp').showModal();
 };
@@ -396,8 +424,8 @@ $('impOk').onclick = async () => {
 // ---------- Acciones ----------
 const actions = {
   quick,
-  add: () => { $('quick').reset(); clearBad($('qAmt')); $('addDlg').showModal(); $('qAmt').focus(); },
-  more: () => { resetMov(); $('mAmt').value = $('qAmt').value; $('qAmt').value = ''; go('agregar'); },
+  add: () => { $('quick').reset(); clearBad($('qAmt')); $('qWarn').hidden = true; $('addDlg').showModal(); $('qAmt').focus(); },
+  more: () => { resetMov(); $('mAmt').value = $('qAmt').value; $('qAmt').value = ''; kSync(); go('agregar'); },
   pay: ({ key }) => {
     if (S.paid[key]) return commit(s => delete s.paid[key], 'Marcado como pendiente');
     const o = [...E.now.occs, ...E.occs(E.next)].find(x => x.key === key);
@@ -427,7 +455,7 @@ const actions = {
   hist: ({ cat }) => { histCat = cat; go('historial'); },
   histNew: () => openBuy(histCat),
   pickWho: ({ who }) => { $('wWho').value = who; clearBad($('wWho')); },
-  delCat: ({ id }) => commit(s => delete s.cats[id], 'Categoría eliminada. Sus compras siguen guardadas'),
+  delCat: ({ id }) => commit(s => { for (const k in s.lims) if (s.lims[k].cat === s.cats[id].name) delete s.lims[k]; delete s.cats[id]; }, 'Categoría eliminada. Sus compras siguen guardadas'),
   deposit: () => { const n = E.next.nom; commit(s => (s.deps[n] = { date: today(), at: Date.now() }), 'Empezó tu nuevo periodo'); },
   export: exportBackup,
   import: () => $('file').click(),
@@ -446,11 +474,13 @@ addEventListener('hashchange', show);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 setInterval(() => { if (ready && E.today !== today()) render(); }, 60000);
 
-const app = { state: () => S, eng: () => E, commit, toast, go, actions, calLinks, editing: () => editF };
+const app = { state: () => S, eng: () => E, commit, toast, go, actions, calLinks, editing: () => editF, catNames, asksWho, person, askOver };
 deudas.init(app);
 alcanza.init(app);
 metas.init(app);
 ingresos.init(app);
+cierre.init(app);
+limites.init(app);
 
 // ---------- Inicio y actualizaciones ----------
 async function offerUpdate(reg) {

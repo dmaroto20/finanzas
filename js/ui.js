@@ -23,8 +23,8 @@ export function clearBad(f) { $(f.id + 'Err')?.remove(); f.removeAttribute('aria
 for (const t of ['input', 'change']) document.addEventListener(t, e => { if (e.target.id && e.target.getAttribute('aria-invalid')) clearBad(e.target); });
 
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-// Fila de pago: fecha, nombre, monto y botón para marcarlo
+// Fila de pago: fecha, nombre (tocarlo abre la edición), monto y botón para marcarlo
 export function payRow(o, { status, text, amount, debt, today, note = '' }) {
   const d = D(o.date), tone = status || (o.date === today ? 'today' : debt ? 'debt' : '');
-  return `<div class="pay"><div class="day ${tone}" aria-hidden="true">${d.getDate()}<small>${MES[d.getMonth()].slice(0, 3)}</small></div><div><b>${esc(o.name)}</b><div class="dim"><span class="st ${status}">${text}</span>${note}</div></div><span class="n">${amount}</span><button class="chk" aria-pressed="${status === 'paid'}" aria-label="${esc(o.name)}, ${fd(o.date)}: pagado" data-act="pay" data-key="${esc(o.key)}"><span>${CHECK}</span></button></div>`;
+  return `<div class="pay"><div class="day ${tone}" aria-hidden="true">${d.getDate()}<small>${MES[d.getMonth()].slice(0, 3)}</small></div><button class="edit" data-act="${o.d ? 'editDebt' : o.g ? 'editGoal' : 'editFix'}" data-id="${esc(o.id)}"><b>${esc(o.name)}</b><span class="dim"><span class="st ${status}">${text}</span>${note}</span><span class="go">Editar</span></button><span class="n">${amount}</span><button class="chk" aria-pressed="${status === 'paid'}" aria-label="${esc(o.name)}, ${fd(o.date)}: pagado" data-act="pay" data-key="${esc(o.key)}"><span>${CHECK}</span></button></div>`;
 }

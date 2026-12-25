@@ -1,5 +1,6 @@
 // Pantalla de Deudas: lista, formulario, simulador de abono e historial.
 import { D, at, fmtIn, money, num } from './calc.js';
+import * as limites from './limites.js';
 import { $, bad, cash, clearBad, esc, fd, fdy, my, plural, uid } from './ui.js';
 
 let app, account = null, editG = null, editD = null, fromFix = null, shown = null, simId = null;
@@ -13,16 +14,17 @@ export function init(a) {
     delDebt: () => {
       const id = editD;
       $('debtDlg').close();
-      app.commit(s => { delete s.debts[id]; for (const k in s.fia) if (s.fia[k].debt === id) delete s.fia[k]; }, 'Deuda eliminada');
+      app.commit(s => { delete s.debts[id]; for (const k in s.fia) if (s.fia[k].debt === id) delete s.fia[k]; for (const k in s.lims) if (s.lims[k].debt === id) delete s.lims[k]; }, 'Deuda eliminada');
     },
     sim: ({ id }) => openSim(id), simDo: doExtra, simRaise: raise,
-    fia: ({ id, quick }) => charge(id, quick), editFia: ({ id }) => openFia(app.state().fia[id].debt, id), delFia: () => { const id = editG; $('fiaDlg').close(); app.commit(s => delete s.fia[id], 'Compra fiada eliminada'); },
+    fia: ({ id, quick, sure }) => charge(id, quick, sure), editFia: ({ id }) => openFia(app.state().fia[id].debt, id), delFia: () => { const id = editG; $('fiaDlg').close(); app.commit(s => delete s.fia[id], 'Compra fiada eliminada'); },
     cuenta: ({ id }) => { account = id; app.go('cuenta'); },
     delPay: ({ col, id }) => app.commit(s => delete s[col][id], 'Pago eliminado de la deuda'),
   });
   $('dKind').onchange = $('dFreq').onchange = sync;
   $('debtForm').onsubmit = saveDebt;
   $('fiaForm').onsubmit = saveFia;
+  $('fiaForm').oninput = fiaNote;
   $('simForm').oninput = drawSim;
   $('simForm').onsubmit = e => e.preventDefault();
 }
@@ -70,13 +72,15 @@ ${months.map(m => `<h2>${my(m.month + '-01').replace(/^./, x => x.toUpperCase())
     || '<p style="margin-top:20px">Todavía no has apuntado nada. Lo que apuntés suma a esta deuda, pero no baja tu dinero hasta que lo pagués.</p>'}`;
 }
 // Desde Inicio, con el monto ya escrito, se guarda de una vez
-function charge(id, quick) {
+function charge(id, quick, sure) {
   const amount = quick ? num($('qAmt').value) : 0, d = find(id);
+  if (amount && !sure && limites.over({ debt: id }, amount)) return app.askOver({ debt: id }, amount, { act: 'fia', id, quick: 1 });
   $('addDlg').close();
   if (!amount) return openFia(id);
   app.commit(s => (s.fia[uid()] = { debt: id, amount: e2d(d, amount), date: E().today, note: '', at: Date.now() }), `${money(amount)} apuntados en ${d.name}`);
 }
 const e2d = (d, n) => E().toDebt(d, n);
+const fiaNote = () => { $('gLim').innerHTML = limites.note({ debt: account }, E().toCrc(find(account), num($('gAmt').value)), $('gDate').value, editG); };
 function openFia(debt, id) {
   const v = id && app.state().fia[id], d = find(debt);
   account = debt; editG = id || null;
@@ -84,6 +88,7 @@ function openFia(debt, id) {
   $('gTitle').textContent = (id ? 'Editar compra en ' : 'Apuntar en ') + d.name;
   $('gAmt').value = v ? fmtIn(v.amount) : ''; $('gNote').value = v?.note || ''; $('gDate').value = v?.date || E().today; $('gDate').max = E().today;
   $('gDel').hidden = !id;
+  fiaNote();
   $('fiaDlg').showModal();
 }
 function saveFia(ev) {

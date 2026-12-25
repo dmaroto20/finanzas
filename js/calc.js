@@ -1,7 +1,7 @@
 // Motor de cálculo: fechas, saldos, deudas y proyecciones.
 // No toca la pantalla ni el almacenamiento, para poder probarlo solo.
 
-export const COLS = ['cfg', 'sal', 'fixed', 'paid', 'moves', 'deps', 'debts', 'dpay', 'cats', 'fia', 'metas', 'aho'];
+export const COLS = ['cfg', 'sal', 'fixed', 'paid', 'moves', 'deps', 'debts', 'dpay', 'cats', 'fia', 'metas', 'aho', 'lims'];
 // Historial de una categoría: compras de la más nueva a la más vieja y resumen por persona
 // credit: compras que se deben o se debían (ver engine.credit); pueden no tener fecha
 export function history(moves, cat, hoy, credit = []) {
@@ -349,10 +349,12 @@ export function engine(S, hoy) {
       + sum(Object.values(S.dpay).filter(inside), v => v.amount);
     const open = v => goals.some(g => g.id === v.meta && !g.done);
     const goal = sum(here.filter(o => o.g && !isPaid(o)), o => o.amount) + sum(Object.values(S.paid).filter(v => open(v) && inside(v)), v => v.amount) + sum(list('aho').filter(v => open(v) && inside(v)), v => v.amount);
-    // Lo que ya salió de la cuenta en esta quincena y lo que falta pagar
-    const out = sum(mv.filter(m => m.kind !== 'ingreso' && m.date <= hoy && counts(m)), m => m.amount) + sum(Object.values(S.paid).filter(v => !v.meta && inside(v)), v => v.amount) + sum(Object.values(S.dpay).filter(inside), v => v.amount);
+    // Todo lo que entró y salió en la quincena, aunque el saldo se haya corregido después
+    const inNow = v => v.date >= p.start && v.date <= hoy;
+    const into = salary(p) + sum(moves.filter(m => m.kind === 'ingreso' && inNow(m)), m => m.amount);
+    const out = sum(moves.filter(m => m.kind !== 'ingreso' && inNow(m)), m => m.amount) + sum(Object.values(S.paid).filter(v => !v.meta && inNow(v)), v => v.amount) + sum(Object.values(S.dpay).filter(inNow), v => v.amount);
     const save = sal * c.save / 100, res = sum(Object.values(contribNow), x => x) + goal;
-    return { p, free, out, pending, sal, extra, spend, fix, debt, save, res, carry: free - (sal + extra - spend - fix - save - res), occs: [...late, ...here], mv, reserveLeft: left };
+    return { p, free, into, out, pending, sal, extra, spend, fix, debt, save, res, carry: free - (sal + extra - spend - fix - save - res), occs: [...late, ...here], mv, reserveLeft: left };
   })();
 
   // ---------- Gasto diario ----------
@@ -414,6 +416,43 @@ export function engine(S, hoy) {
     return { ...r, base, next, wasNegative: Math.round(Math.min(...base.map(x => x.free))) < 0, beyond: r.extra.filter(x => x.date >= end).length };
   }
 
+  // ---------- Límites por quincena ----------
+  // Cuenta lo comprado en su fecha, aunque se deba; pagarlo después no vuelve a contar. ref: { cat } o { debt }
+  const within = (date, p) => date >= p.start && date < p.end;
+  const used = (ref, p, skip) => ref.debt
+    ? sum(charges({ id: ref.debt }).filter(v => v.id !== skip && within(v.date, p)), v => toCrc(S.debts[ref.debt], v.amount))
+    : sum(moves.filter(m => m.kind !== 'ingreso' && m.cat === ref.cat && !m.once && m.id !== skip && within(m.date, p)), m => m.amount)
+      + sum(credit.filter(x => x.cat === ref.cat && x.id !== skip && within(x.date, p)), x => x.amount);
+  const sameRef = (a, b) => (a.debt ? a.debt === b.debt : !b.debt && a.cat === b.cat);
+  const limits = list('lims').filter(l => !l.debt || S.debts[l.debt]).map(l => {
+    const n = used(l, cur);
+    return { ...l, name: l.debt ? S.debts[l.debt].name : l.cat, used: n, left: l.amount - n };
+  });
+  // Cuánto quedaría del límite con una compra más, en la quincena de esa compra
+  function limitAfter(ref, amount, date = hoy, skip) {
+    const l = limits.find(x => sameRef(x, ref)), p = P.find(x => within(date, x));
+    return l && p ? { name: l.name, left: l.amount - used(ref, p, skip) - amount } : null;
+  }
+  // Promedio de hasta 3 quincenas completas, para saber qué límite es realista
+  function usual(ref) {
+    const first = [...moves, ...list('fia')].map(m => m.date).sort()[0], full = P.slice(0, i0).filter(p => first && p.start >= first).slice(-3);
+    return full.length ? sum(full, p => used(ref, p)) / full.length : null;
+  }
+
+  // ---------- Reparto de un ingreso extra que ya está en la cuenta ----------
+  // Primero lo que falta en las próximas quincenas, después deudas sin fecha, después la mitad del resto a una meta
+  function share(amount, day = daily?.value) {
+    const ahead = project(3, { daily: day || 0 }), low = ahead.reduce((a, b) => (b.free < a.free ? b : a));
+    let rest = day == null ? 0 : Math.max(0, Math.min(amount, Math.floor(low.free - c.cushion)));
+    const keep = amount - rest;
+    // Las deudas con fecha ya están restadas de las quincenas
+    const loose = debts.filter(d => debtBal(d) > EPS && !plans.get(d.id).rows.length).map(d => ({ d, bal: toCrc(d, debtBal(d)) })).sort((a, b) => a.bal - b.bal)
+      .map(x => { const put = Math.min(rest, x.bal); rest -= put; return { ...x, put }; });
+    const open = goals.filter(g => !g.done).map(g => ({ g, left: g.price - goalSaved(g) })).filter(x => x.left > EPS).sort((a, b) => !!b.g.on - !!a.g.on || a.left - b.left)
+      .map((x, i) => ({ ...x, put: i ? 0 : Math.min(x.left, Math.floor(rest / 2000) * 1000) }));
+    return { keep, low, loose, goals: open, free: rest - sum(open, x => x.put) };
+  }
+
   // ---------- Mes a mes: lo que entró, se gastó y se apartó ----------
   function months() {
     const map = new Map(), first = Object.keys(S.sal).sort()[0];
@@ -442,7 +481,38 @@ export function engine(S, hoy) {
 
   return {
     c, P, i0, cur, next: P[i0 + 1], salary, crc, toCrc, toDebt, occs, late, isPaid, val, payRec, now, cash, saved, funds, fundTotal,
+    from: A.date, reviewDue: !!S.cfg.main && c.closed !== cur.nom, limits, limitAfter, usual, share,
     apart: saved + fundTotal, goals, goalSaved, goalTotal, goalRows, paydays, credit, owedToMe, months, daily, project, nextPay, afford, installments, setBalance, debts, debtBal, debtPays, ledger, plan, plans, inSpan, list,
     status: o => (isPaid(o) ? 'paid' : o.date < hoy && !o.g ? 'late' : ''),
   };
+}
+
+// ---------- Revisión de quincena ----------
+// Devuelve los datos ya puestos al día, sin guardar nada. t: hora de la revisión
+// amount: saldo real (null = está bien). paid: claves ya pagadas. owes: saldo real de cada fiado. spent: gastos que faltaron
+export function review(S, hoy, { amount = null, salIn = true, paid = [], owes = {}, spent = [] }, t) {
+  const s = structuredClone(S), e = engine(S, hoy), prev = add(e.cur.start, -1);
+  let n = 0;
+  const id = () => `r${t.toString(36)}${n++}`;
+  // Recién pagado el salario, lo olvidado es de la quincena anterior
+  const when = diff(e.cur.start, hoy) <= 4 && prev >= e.from ? prev : hoy;
+  for (const o of e.now.occs) if (paid.includes(o.key) && !e.isPaid(o)) s.paid[o.key] = { ...e.payRec(o, t), date: o.date >= e.from && o.date <= hoy ? o.date : hoy };
+  for (const d of e.debts) {
+    if (owes[d.id] == null) continue;
+    const more = owes[d.id] - e.debtBal(d);
+    if (more > EPS) {
+      const old = when >= d.created ? when : hoy, noon = D(prev).setHours(12);
+      // En el propio día de pago, lo olvidado se paga con el salario de hoy y no con el siguiente
+      s.fia[id()] = { debt: d.id, amount: more, date: old, note: 'Sin anotar', at: old === prev && e.cur.start === hoy && noon > (d.balAt || 0) ? noon : t };
+    } else if (more < -EPS) s.dpay[id()] = { debt: d.id, name: d.name, amount: e.toCrc(d, -more), cap: -more, date: hoy, at: t };
+  }
+  for (const m of spent) s.moves[id()] = { kind: 'gasto', amount: m.amount, cat: m.cat, who: m.who || '', note: '', date: when, at: t };
+  const x = engine(s, hoy), wait = salIn ? 0 : x.salary(x.cur), expected = x.cash - wait, gap = amount == null ? 0 : expected - amount;
+  if (amount != null) {
+    // Sin un saldo anterior confirmado, la diferencia es del arranque y no un gasto
+    if (S.cfg.main?.bal && gap >= 1) s.moves[id()] = { kind: 'gasto', amount: gap, cat: 'Otros', note: 'Sin anotar', date: when, at: t };
+    s.cfg.main = { ...s.cfg.main, bal: x.setBalance(amount, Math.max(0, Math.min(amount, x.apart - wait * x.c.save / 100)), t + 1, salIn) };
+  }
+  s.cfg.main = { ...s.cfg.main, closed: e.cur.nom };
+  return { s, expected, gap, logged: !!S.cfg.main?.bal && gap >= 1, e: engine(s, hoy) };
 }

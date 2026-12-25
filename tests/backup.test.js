@@ -5,7 +5,7 @@ import { makeBackup, readBackup } from '../js/backup.js';
 
 const full = () => {
   const S = emptyState();
-  S.cfg.main = { d1: 15, d2: 28, rate: 500, save: 5, cushion: 10000, daily: '', bal: { date: '2026-12-24', at: 5, amount: 1000.55, saved: 0, funds: { x: 10 }, salIn: true } };
+  S.cfg.main = { d1: 15, d2: 28, rate: 500, save: 5, cushion: 10000, daily: '', bal: { date: '2026-12-24', at: 5, amount: 1000.55, saved: 0, funds: { x: 10 }, salIn: true }, closed: '2026-12-15' };
   S.sal['2026-12-15'] = { a: 100000.61, b: 90000 };
   S.fixed.x = { name: '<b>Luz</b>', amount: 9.99, cur: 'USD', freq: 'mensual', day: 31, created: '2026-12-15', from: '', to: '' };
   S.paid['x_2026-12'] = { amount: 4995, date: '2026-12-31', at: 9, due: '2026-12-31', name: 'Luz' };
@@ -22,6 +22,8 @@ const full = () => {
   S.aho.h = { meta: 'g', amount: -500, date: '2026-12-22', at: 6 };
   S.paid['g_2026-12-1'] = { amount: 30000, date: '2026-12-20', at: 9, due: '2026-12-15', name: 'Compu', meta: 'g' };
   S.fia.c = { debt: 't', amount: 3500, date: '2026-12-21', note: 'Pan', at: 5 };
+  S.lims.a = { cat: 'Comida', amount: 40000 };
+  S.lims.b = { debt: 't', amount: 25000 };
   return S;
 };
 
@@ -34,9 +36,17 @@ test('rechaza archivos ajenos, cortados, nuevos o con datos malos', () => {
   const t = makeBackup(full(), '2026-12-24');
   const mut = f => { const o = JSON.parse(t); f(o); return JSON.stringify(o); };
   for (const bad of ['', 'hola', t.slice(0, 200), '{}', '[]', 'null',
-    mut(o => (o.version = 99)), mut(o => (o.app = 'otra')), mut(o => (o.data.moves.m.amount = '500')), mut(o => (o.data.moves.m.amount = -1)), mut(o => (o.data.moves.w.who = 5)), mut(o => (o.data.cats.k.name = ' ')), mut(o => (o.data.fia.c.amount = -1)), mut(o => (o.data.metas.g.price = 0)), mut(o => (o.data.fixed.w.bought = 'ayer')), mut(o => (o.data.moves.inc.pending = 'no')), mut(o => delete o.data.debts.t.auto), mut(o => (o.data.cats.k.people = [1])),
+    mut(o => (o.version = 99)), mut(o => (o.app = 'otra')), mut(o => (o.data.moves.m.amount = '500')), mut(o => (o.data.moves.m.amount = -1)), mut(o => (o.data.moves.w.who = 5)), mut(o => (o.data.cats.k.name = ' ')), mut(o => (o.data.fia.c.amount = -1)), mut(o => (o.data.metas.g.price = 0)), mut(o => (o.data.fixed.w.bought = 'ayer')), mut(o => (o.data.moves.inc.pending = 'no')), mut(o => delete o.data.debts.t.auto), mut(o => (o.data.lims.a.amount = 0)), mut(o => delete o.data.lims.a.cat), mut(o => (o.data.cfg.main.closed = 'ayer')), mut(o => (o.data.cats.k.people = [1])),
     mut(o => (o.data.moves.m.date = '2026-02-31')), mut(o => (o.data.cfg.main.d1 = 30)), mut(o => (o.data.fixed = [])), mut(o => (o.data.fixed['a"b'] = o.data.fixed.x))])
     assert.throws(() => readBackup(bad), Error);
+});
+
+test('un respaldo anterior a los límites y la revisión sigue entrando', () => {
+  const o = JSON.parse(makeBackup(full(), '2026-12-24'));
+  delete o.data.lims; delete o.data.cfg.main.closed;
+  const { data } = readBackup(JSON.stringify(o));
+  assert.deepEqual(data.lims, {});
+  assert.ok(engine(data, '2026-12-24').reviewDue);
 });
 
 test('versión 1 (datos de Claude): conserva los pagos ya marcados', () => {
